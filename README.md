@@ -46,13 +46,15 @@ Use a trusted group or a private network. There are no accounts, private lobby p
 | M / Tab / Enter | Layer map / hold scoreboard / chat with everyone |
 | Escape | Close, cancel construction, or open the menu |
 
-**Gather and craft.** Press E once per ordinary tree, mineral or forageable. Your pack holds 50; anyone can take it if you die. Every 12 units deposited or used for personal crafting earns a skill point. Take wood and ore to the Blacksmith to craft weapons, or four ore to the Forge for an upgraded sword. Weapons persist through respawns.
+**Gather and craft.** Press E once per ordinary tree, mineral or forageable. Your pack holds 50; anyone can take it if you die. Crystal is found underground and requires Mining 4. Every 12 units deposited or used for personal crafting earns a skill point. Take wood and ore to the Blacksmith to craft weapons, or four ore to the Forge for an upgraded sword. Weapons persist through respawns.
 
 **Explore.** Walk through caves and inclines on foot. Your team shares discoveries. Dark terrain on the atlas is unknown; dim terrain is explored. Press E at the Overlook to survey all three layers and click the map to ping teammates. The observer is exposed until they move, take damage or close the map.
 
 **Build.** Construction uses Town Hall storage (200 units, plus 150 per finished warehouse). Click two endpoints for a connected wall, or the same spot twice for one segment. Replace a wall with a Gate to let allies through. Farms grow collectible food, Lookouts extend sight, and each team can place four damaging turrets.
 
-**Besiege.** Build a Workshop for 40 wood and 20 ore. Press E there to order a ram (40 wood, 15 ore) or catapult (60 wood, 30 ore). Stand together nearby to speed up production. Each team can field two rams and one catapult, including unfinished orders. Press E to operate or leave a machine. Aim at an enemy structure and hold Space. Rams strike up close; catapults must stop to fire at range 5–14.
+**Besiege.** Build Workshops for 40 wood and 20 ore each. Press E at one to order a ram (40 wood, 15 ore), or a catapult (180 wood, 100 ore, 40 crystal, 75 s) after your team has three finished Workshops. No clock unlock: the crystal requires Mining 4 and a cave expedition, and the stockpile exceeds the Hall's base capacity, so prepare Stores too. Stand together nearby to speed up production. Each team can field two rams and one catapult, including unfinished orders. Press E to operate or leave a machine; its health shows in your HUD and above the machine. Aim at an enemy structure and hold Space. Rams strike up close; catapults must stop to fire at range 5–14.
+
+**Defend and expand.** Build a Ballista (80 wood, 50 ore, 16 crystal) at a finished Workshop to shoot enemy siege machines within 17 units, hitting catapults hardest. It needs less crystal and infrastructure than a catapult, so you can prepare a counter before a siege. A House (35 wood, 10 ore) requires a finished Farm; each house keeps one grunt fetching wood and ore for your Hall. Enemies can kill and loot grunts, and a fallen grunt is replaced at its house after 20 seconds. Turrets and enemy bots also shoot grunts.
 
 The last standing Hall wins.
 

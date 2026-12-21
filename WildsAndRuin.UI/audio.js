@@ -6,7 +6,7 @@ const AHEAD = .5;
 const HUNT_START = 64 * 8;
 let context, bus, music, fx, echo, noise, timer, next = 0, position = 0;
 const stems = {};
-const mood = {menu: true, layer: 0, combat: 0, work: 0, low: 0, ghost: false, hunt: false, cursed: false, over: false};
+const mood = {menu: true, layer: 0, combat: 0, work: 0, low: 0, hunt: false, cursed: false, over: false};
 const seen = {match: null, hp: 0, swing: 0, cargo: 0, points: 0, hunt: false, halls: new Map()};
 let spike = 0, burst = 0, lastMood = 0, wanted = {};
 
@@ -78,19 +78,19 @@ function drone(out, midi, at, length) {
 }
 
 function targets() {
-  const {menu, layer, combat, work, low, ghost, hunt, cursed, over} = mood;
-  const under = layer < 0, high = layer > 0, dark = under || hunt || cursed, idle = menu || ghost || over;
+  const {menu, layer, combat, work, low, hunt, cursed, over} = mood;
+  const under = layer < 0, high = layer > 0, dark = under || hunt || cursed, idle = menu || over;
   return {
-    pad: over ? .1 : (ghost ? .24 : .17) * (1 - combat * .35),
+    pad: over ? .1 : .17 * (1 - combat * .35),
     bass: idle ? 0 : .3 * (1 - low * .4),
-    arp: over || ghost ? 0 : menu ? .05 : (under ? .06 : .08) + combat * .06,
-    melody: over ? 0 : ghost ? .05 : menu ? .09 : (.12 - combat * .03 - (dark ? .02 : 0)) * (1 - low * .4),
-    bell: ghost ? .1 : under ? .08 : high ? .1 : menu ? .04 : .015,
+    arp: over ? 0 : menu ? .05 : (under ? .06 : .08) + combat * .06,
+    melody: over ? 0 : menu ? .09 : (.12 - combat * .03 - (dark ? .02 : 0)) * (1 - low * .4),
+    bell: under ? .08 : high ? .1 : menu ? .04 : .015,
     drums: idle ? 0 : combat * .26 + (hunt ? .1 : 0),
     drone: idle ? 0 : under ? .14 : cursed ? .2 : hunt ? .16 : 0,
     work: idle ? 0 : work * .12 * (1 - combat),
     heart: idle ? 0 : low * .5,
-    cutoff: over ? 900 : ghost ? 2600 : under ? 2200 : high ? 11000 : 9000 - low * 6500
+    cutoff: over ? 900 : under ? 2200 : high ? 11000 : 9000 - low * 6500
   };
 }
 
@@ -167,7 +167,7 @@ export function score(data, id) {
   lastMood = now;
   const me = data?.heroes?.find(h => h.id === id);
   if (!me) {
-    Object.assign(mood, {menu: true, layer: 0, combat: 0, work: 0, low: 0, ghost: false, hunt: false, cursed: false, over: false});
+    Object.assign(mood, {menu: true, layer: 0, combat: 0, work: 0, low: 0, hunt: false, cursed: false, over: false});
     seen.match = null;
     spike = burst = 0;
     if (context.state === 'running' && next) apply();
@@ -194,25 +194,23 @@ export function score(data, id) {
     seen.halls.set(hall.id, hall.hp);
   }
   let threat = 0;
-  if (!data.ghost) {
-    for (const h of data.heroes) {
-      if (h.id === id || h.team === data.team || h.hp <= 0 || h.layer !== data.layer) continue;
-      const d = Math.hypot(h.x - me.x, h.y - me.y);
-      threat = Math.max(threat, d < 6 ? 1 : d < 13 ? .55 : 0);
-    }
-    for (const e of data.things) {
-      if (e.kind !== 'Demon' && e.kind !== 'Den') continue;
-      const d = Math.hypot(e.x - me.x, e.y - me.y);
-      threat = Math.max(threat, d < 9 ? .75 : 0);
-    }
+  for (const h of data.heroes) {
+    if (h.id === id || h.team === data.team || h.hp <= 0 || h.layer !== data.layer) continue;
+    const d = Math.hypot(h.x - me.x, h.y - me.y);
+    threat = Math.max(threat, d < 6 ? 1 : d < 13 ? .55 : 0);
+  }
+  for (const e of data.things) {
+    if (e.kind !== 'Demon' && e.kind !== 'Den') continue;
+    const d = Math.hypot(e.x - me.x, e.y - me.y);
+    threat = Math.max(threat, d < 9 ? .75 : 0);
   }
   spike = Math.max(0, spike - dt / 7);
   burst = Math.max(0, burst - dt / 8);
   const fraction = me.max ? me.hp / me.max : 1;
   Object.assign(mood, {
     menu: false, layer: data.layer, combat: Math.max(threat, spike), work: burst,
-    low: data.ghost || fraction >= .35 ? 0 : 1 - fraction / .35,
-    ghost: data.ghost, hunt, cursed: data.team === 2, over: data.phase === 'end'
+    low: fraction >= .35 ? 0 : 1 - fraction / .35,
+    hunt, cursed: data.team === 2, over: data.phase === 'end'
   });
   if (context.state === 'running' && next) apply();
 }

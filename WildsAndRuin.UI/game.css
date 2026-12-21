@@ -105,12 +105,14 @@ dialog::backdrop{background:#050f14a8}
 #storage,#pack{left:12px;width:clamp(244px,25vw,310px);padding:11px}
 #pack{bottom:12px}
 #storage{top:12px}
-.materials,.costs,.energy{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.materials,.costs,.energy{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
 .mat{display:inline-flex;align-items:center;gap:3px;font:12px system-ui;color:var(--muted)}
 .mat b{color:var(--light)}
 .mat svg{width:15px;height:15px;fill:#92ca8b}
 .mat1 svg{fill:#9fc7e3}
 .mat2 svg{fill:#f59577}
+.mat3 svg{fill:#cfa6ff}
+.materials{flex-wrap:wrap}
 .meter{height:6px;border-radius:3px;background:#fffbda25;margin:7px 0;overflow:hidden}
 .meter i{display:block;background:#deb976;height:100%}
 .meter.health i,.meter.enough i{background:#86c670}
@@ -127,6 +129,7 @@ dialog[data-view=build] .catalog{grid-template-columns:repeat(3,minmax(0,1fr))}
 .recipe:disabled{opacity:.8;background:#0a181b;border-color:#ffffff20}
 .recipe small{font:12px/1.4 system-ui}
 .recipe .short{color:#ffbb96}
+.recipe .met{color:#b9e7a4}
 .costs{margin-top:auto;padding-top:6px;width:100%}
 .costs .meter{height:4px;margin:5px 0}
 .cursed .glass{background:#311618ee;border-color:#e17260}

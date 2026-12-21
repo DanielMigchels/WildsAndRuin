@@ -16,15 +16,15 @@ const moves = {
   Dash:"Beast's den · move 4 units · 8s",
   'Second wind':'Grove · heal 45 · 18s',
   Sanctuary:'Shrine · heal allies 8/s for 4s · 24s',
-  Fireball:'55 damage in a 2-unit blast · 7s',
-  Inferno:'Hold to aim 1–8 units, release to burn trees and deal 10/s for 5s · 16s',
-  'Ashen ward':'Shield 100 damage for 5s · 18s',
-  Flight:'Fly 4s; take off under highland paths to ascend · 20s'
+  Fireball:'180 damage in a 2.5-unit blast · 4s',
+  Inferno:'Hold to aim 1–8 units, release to burn trees and deal 60/s in a 4-unit circle for 5s · 10s',
+  'Ashen ward':'Shield 400 damage for 6s · 12s',
+  Flight:'Fly 5s; take off under highland paths to ascend · 12s'
 };
 const chapters = [
   ['Gather & build', 'Move with WASD and sprint with Shift. Press E to fell a tree. Return to the blue Hall and deposit wood with E. Press B, select Wall and click twice on the same clear spot for one segment. Press K for skills.'],
   ['Fight & explore', 'Approach the dummy to the east. Aim with the arrows and hold Space to attack. Visit the blacksmith at the center, press E, choose Heavy strike, then try 1.'],
-  ['The betrayal', 'The Cursed are a secret: matches never mention them. Walk southeast through the cave arch at the foot of the mountain. Find the red book just beyond the entrance, press E and accept to become Cursed. Use all four spells. In a match, destroy both Halls and survive the final hunt.']
+  ['The betrayal', 'The Cursed are a secret: matches never mention them. Walk southeast through the cave arch at the foot of the mountain. Find the red book just beyond the entrance, press E and accept to become Cursed. Use all four spells. In a match, destroy both Halls and survive the final hunt; if you fall, your team takes you back and the book closes for good.']
 ];
 const defaults = {
   up:'KeyW', left:'KeyA', down:'KeyS', right:'KeyD', north:'ArrowUp', west:'ArrowLeft', south:'ArrowDown',
@@ -233,7 +233,7 @@ function keymap() {
 }
 function gear() {
   const cursed = state.team === 2;
-  show('gear','Arsenal', (cursed ? '<p>Ember bolt · 30 damage, 8 range</p>' : `<div class="row wrap">${state.weapons.map(w =>
+  show('gear','Arsenal', (cursed ? '<p>Ember bolt · 70 damage, 11 range · 0.4s</p><p>Your magic heals you for 30% of the damage it deals to heroes and grunts. Structures take a quarter.</p>' : `<div class="row wrap">${state.weapons.map(w =>
     button('weapon', w, w === state.weapon ? 'primary' : '', w)).join('')}</div>`) +
     Object.entries(moves).filter(([m])=> cursed === ['Fireball','Inferno','Ashen ward','Flight'].includes(m)).map(([m, info]) => {
       const index = state.moves.indexOf(m);
@@ -246,16 +246,16 @@ function skillList() {
 }
 function board() {
   return `<h3>Scoreboard</h3>` + state.common.roster.map(h => `<div class="member"><b class="team${h.team}">${safe(h.name)}</b>
-    ${h.ghost ? 'Ghost' : teamName(h.team)} <span>${h.kills} K &nbsp; ${h.deaths} D</span></div>`).join('');
+    ${teamName(h.team)} <span>${h.kills} K &nbsp; ${h.deaths} D</span></div>`).join('');
 }
 function result() {
   const c = state.common, self = c.roster.find(h => h.id === id);
   if (!c.tutorial && c.result !== 'Match abandoned') {
     preferences.kills += self.kills; preferences.deaths += self.deaths;
-    if (!self.ghost && (c.winner === 3 ? self.team < 2 : c.winner === self.team)) preferences.wins++;
+    if (c.winner === 3 ? self.team < 2 : c.winner === self.team) preferences.wins++;
     save();
   }
-  sound(c.tutorial || !self.ghost && (c.winner === 3 ? self.team < 2 : c.winner === self.team) ? 'win' : 'lose');
+  sound(c.tutorial || (c.winner === 3 ? self.team < 2 : c.winner === self.team) ? 'win' : 'lose');
   $('result').innerHTML = `<div class="eyebrow">${c.tutorial ? 'Field training' : 'Match over'} · ${clock(c.time)}</div>
     <h2>${c.result}</h2>${board()}<br><div class="row">${button('leave','Return to menu','primary')}
     ${c.tutorial && c.tutorial < chapters.length ? button('next','Next chapter','',c.tutorial+1) : ''}</div>`;
@@ -283,7 +283,7 @@ function action(op, value) {
     case 'next': send('leave'); send('tutorial', {n}); break;
     case 'create': case 'start': send(op); break;
     case 'leave': if (dialog.open) dialog.close(); send('leave'); break;
-    case 'join': case 'team': case 'bless': case 'unbot': send(op, {id:n}); break;
+    case 'join': case 'team': case 'unbot': send(op, {id:n}); break;
     case 'bot': send('bot', {n}); break;
     case 'settings-save':
       if ($('seed').reportValidity()) send('settings',{seed:Number($('seed').value)});
@@ -330,7 +330,7 @@ function updateCatalog() {
   const html = view === 'workshop' && site.order ?
     `<div>${site.order} · ${Math.floor(100*site.work/site.duration)}%${meter(site.work,site.duration)}
       <small>${site.work===site.duration ? 'Clear the exit to deploy.' : 'Stand together nearby to speed up production.'}</small></div>` :
-    recipeCards(available,smith ? state.cargo : state.bank,view === 'build' ? 'place':'use');
+    recipeCards(available,smith ? state.cargo : state.bank,view === 'build' ? 'place':'use',state.built);
   if (el.dataset.content !== html) { el.innerHTML = html; el.dataset.content = html; }
 }
 function openSurvey() {
@@ -405,14 +405,14 @@ function interact() {
   } else if (near.kind === 'Book') {
     const named = state.common.tutorial === 3;
     show('book','Break your oath?', `<p>You abandon ${teamName(me.team)}, drop your pack and gain fire magic, flight and sight of every hero.
-      ${named ? 'You become Cursed. ' : ''}Destroy both Halls and survive the final hunt. You have one life. After death you can only bless former allies.</p>
+      ${named ? 'You become Cursed. ' : ''}Destroy both Halls and survive the final hunt. If you fall, your team takes you back, and the book closes for everyone this match.</p>
       ${button('use', named ? 'Become Cursed' : 'Break the oath','danger','accept')}`);
   } else if (near.kind === 'Grove') {
     show('grove','One harvest',`<p>The other harvest will be lost.</p>${button('use','Grove bow & Second wind','','power')}${button('use','Fill pack with wood','','wood')}`);
   } else send('use',{id:chosen,text:near.text === 'Eat provisions' ? 'heal' : ''});
 }
 function input() {
-  if (!isGame() || phase === 'end' || !me?.hp || state.ghost) return;
+  if (!isGame() || phase === 'end' || !me?.hp) return;
   const down = name => Number(held.has(preferences.keys[name]) ||
     name === 'sprint' && held.has('ShiftRight') && inputAction('ShiftRight') === 'sprint');
   send('input',{x:down('right')-down('left'), y:down('down')-down('up'), ax:down('east')-down('west'),
@@ -435,19 +435,27 @@ addEventListener('keydown', e => {
     binding = ''; keymap(); return;
   }
   if (!isGame() || phase === 'end') return;
+  if (e.code === 'Escape') {
+    if (dialog.open && !e.repeat) return;
+    // Don't let the browser dismiss the menu opened by this same keypress.
+    e.preventDefault();
+    if (e.repeat) return;
+    if (building) building = wallStart = null;
+    else settings();
+    return;
+  }
   const op = inputAction(e.code);
   if (dialog.open) {
     if (dialog.dataset.view !== 'survey' || !['up','down','left','right'].includes(op)) return;
     dialog.close();
   }
-  if (e.code === 'Escape') { if (building) building = wallStart = null; else settings(); return; }
   if (!op) return;
   e.preventDefault();
   if (e.repeat) return;
   held.add(e.code);
   input();
   if (op === 'scoreboard') { $('board').hidden = false; $('board').innerHTML = board(); }
-  if (op === 'chat' && !state.ghost) {
+  if (op === 'chat') {
     show('chat','Match chat',`<div id="history"></div><form class="row" id="matchChat"><input id="line" placeholder="Message everyone" maxlength="160"><button>Send</button></form>`);
     $('line').focus();
     $('matchChat').onsubmit = event => {
@@ -458,7 +466,7 @@ addEventListener('keydown', e => {
   if (op === 'interact') interact();
   if (op === 'slot2' && me.team === 2) aiming = performance.now();
   else if (op.startsWith('slot')) send('cast',{n:Number(op.at(-1))});
-  if (['gear','build','skills','map'].includes(op) && !state.ghost) action(op === 'map' ? 'chart' : op);
+  if (['gear','build','skills','map'].includes(op)) action(op === 'map' ? 'chart' : op);
 });
 addEventListener('keyup', e => {
   if (e.code === preferences.keys.scoreboard) $('board').hidden = true;
@@ -563,14 +571,14 @@ function hud() {
   }
   const objective = me.machine ? (me.machine === 'Ram' ? 'Aim at a nearby structure and hold Space.' : 'Stop 5–14 units away. Aim and hold Space.') :
     phase === 'hunt' ? cursed ? 'Survive until time runs out!' : 'Both teams: defeat the remaining betrayers!' :
-    state.ghost ? 'Bless your former allies.' : cursed ? `Burn both Halls. Hold ${key('slot2')} to aim Inferno.` :
+    cursed ? `Burn both Halls. Hold ${key('slot2')} to aim Inferno.` :
     state.cargo.some(Boolean) ? 'Return cargo to your Hall before you fall.' : 'Chop trees for wood. Spend stored wood on defenses.';
   $('guide').innerHTML = roundHelp ? `<strong>${objective}</strong><br>` +
     (c.tutorial ? safe(chapters[c.tutorial-1][1]) : `Move ${['up','left','down','right'].map(key).join('')} · Sprint ${key('sprint')} · Aim ${key('north')}/${key('south')}/${key('west')}/${key('east')}<br>Attack ${key('attack')} · Interact ${key('interact')} · Scores ${key('scoreboard')} · Chat ${key('chat')}`) : '';
   $('log').innerHTML = c.feed.slice(-4).map(line=>`<div>${safe(line)}</div>`).join('');
   if ($('history')) $('history').innerHTML = c.feed.map(line=>`<div>${safe(line)}</div>`).join('');
   near = nearby();
-  const hint = building ? `${isWall() ? wallStart ? 'Click end · same spot for one segment' : 'Click wall start' : `Click to place ${building}`} · Esc to cancel` : state.ghost ? 'Ghost · bless your former allies' :
+  const hint = building ? `${isWall() ? wallStart ? 'Click end · same spot for one segment' : 'Click wall start' : `Click to place ${building}`} · Esc to cancel` :
     !alive ? `Respawn in ${seconds(state.respawn)}s` : me.wet ? 'Swimming · cannot attack' :
       near ? `${key('interact')} · ${near.text}` : state.watching ? 'Overlook · your location is exposed' :
       state.charge >= 40 ? 'Mounted charge ready' : '';
@@ -579,11 +587,11 @@ function hud() {
   if (near?.full > 1 && state.nextUse > c.time) $('prompt').insertAdjacentHTML('beforeend',meter(12+c.time-state.nextUse,12));
   const slots = (me.machine ? [me.machine] : [me.weapon,...state.moves.slice(0,4)]).map((move,i) =>
     `<div class="slot"><kbd>${key(i ? `slot${i}` : 'attack')}</kbd>${move}${i && seconds(state.cool[i]) ? ` ${seconds(state.cool[i])}s` : ''}</div>`).join('');
-  const html = state.ghost ? (seconds(state.bless) ? `Blessing · ${seconds(state.bless)}s` :
-    c.roster.filter(h=>h.team === state.home && h.alive).map(h=>button('bless',`Bless ${h.name}`,'',h.id)).join('') || 'No living allies') :
-    `<div class="row"><b class="team${me.team}">${safe(me.name)}</b><b>${Math.ceil(me.hp)} / ${me.max} HP ${me.shield ? `+${Math.ceil(me.shield)}` : ''}</b></div>
-    ${meter(me.hp,me.max,'health')}<div class="energy"><small>Stamina</small>${meter(state.stamina,100,'stamina')}<small>${Math.ceil(state.stamina)}</small></div><div class="row wrap">${slots}</div>` +
-    (cursed ? 'One life · all heroes revealed' : '');
+  const machineRow = me.machine ? `<div class="row"><b>${me.machine}</b><b>${Math.ceil(me.machineHp)} / ${me.machineMax} HP</b></div>
+    ${meter(me.machineHp,me.machineMax,me.machineHp > me.machineMax * .5 ? 'health' : me.machineHp > me.machineMax * .25 ? 'warning' : 'full')}` : '';
+  const html = `<div class="row"><b class="team${me.team}">${safe(me.name)}</b><b>${Math.ceil(me.hp)} / ${me.max} HP ${me.shield ? `+${Math.ceil(me.shield)}` : ''}</b></div>
+    ${meter(me.hp,me.max,'health')}${machineRow}<div class="energy"><small>Stamina</small>${meter(state.stamina,100,'stamina')}<small>${Math.ceil(state.stamina)}</small></div><div class="row wrap">${slots}</div>` +
+    (cursed ? 'All heroes revealed' : '');
   if ($('belt').dataset.html !== html) { $('belt').innerHTML = html; $('belt').dataset.html = html; }
 }
 
@@ -605,8 +613,9 @@ function drawLabels() {
       const inRange = Math.hypot(me.x-pos.x,me.y-pos.z) <= 6;
       const a = wallStart || pos, steps = Math.ceil(Math.hypot(a.x-pos.x,a.z-pos.z)/2);
       const units = steps+1-Number(!!a.existing)-Number(steps>0 && !!pos.existing);
-      const cost = recipes.buildings[building], wood = cost.wood*units, ore = cost.ore*units;
-      const ok = inRange && wood<=state.bank[0] && ore<=state.bank[1];
+      const cost = recipes.buildings[building], wood = cost.wood*units, ore = cost.ore*units, crystal = cost.crystal*units;
+      const unmet = cost.needs && (state.built[cost.needs] || 0) < cost.needCount;
+      const ok = inRange && !unmet && wood<=state.bank[0] && ore<=state.bank[1] && crystal<=state.bank[3];
       for (let i=0;i<=steps;i++) {
         const t = i/Math.max(1,steps);
         zone(a.x+(pos.x-a.x)*t,a.z+(pos.z-a.z)*t,1,ok ? '#cdff9a' : '#ff5252');
@@ -614,17 +623,22 @@ function drawLabels() {
       ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center';
       ctx.fillStyle = '#071414'; ctx.fillRect(pointer[0]-105,pointer[1]-48,210,26);
       ctx.fillStyle = ok ? '#cdff9a' : '#ff9284';
-      ctx.fillText(`${units} × ${building} · ${wood} wood · ${ore} ore`,pointer[0],pointer[1]-30);
+      ctx.fillText(`${units} × ${building} · ${wood} wood · ${ore} ore${crystal ? ` · ${crystal} crystal` : ''}${unmet ? ` · Need ${cost.needCount} ${cost.needs}` : ''}`,pointer[0],pointer[1]-30);
     }
   }
-  if (aiming) zone(me.x + me.ax*infernoRange(),me.y + me.ay*infernoRange(),3,'#ff7337');
+  if (aiming) zone(me.x + me.ax*infernoRange(),me.y + me.ay*infernoRange(),4,'#ff7337');
+  const pulse = 2.4 + .35 * Math.sin(performance.now() / 350);
+  for (const s of state.sites)
+    if (['Cave','Exit','Incline','Descent'].includes(s.kind) && s.layer === state.layer) zone(s.x,s.y,pulse,'#7ee6ff');
   ctx.textAlign = 'center'; ctx.font = 'bold 13px system-ui'; ctx.lineWidth = 3;
   const sites = new Set(state.sites.map(e=>e.id));
   for (const e of [...state.things,...state.heroes]) {
     if (e.layer != null && e.layer !== state.layer || e.kind && !sites.has(e.id) && !e.max || !e.kind && !e.hp) continue;
-    const [x,y] = scene.project(e.x,e.y,e.kind === 'Hall' ? 5 : e.mounted || e.flying ? 3.4 : 2.3);
+    const machine = e.kind === 'Ram' || e.kind === 'Catapult';
+    let [x,y] = scene.project(e.x,e.y,e.kind === 'Hall' ? 5 : e.mounted || e.flying ? 3.4 : 2.3);
     if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
-    const label = e.name || e.order || e.kind;
+    if (machine && e.rider) y -= 38;
+    const label = e.name || e.order || (machine ? `${e.kind} ${Math.ceil(e.hp)}/${e.max}` : e.kind);
     ctx.strokeStyle = '#132120'; ctx.strokeText(label,x,y);
     ctx.fillStyle = teamColor[e.team] || '#ffe4a4'; ctx.fillText(label,x,y);
     if (e.max) {

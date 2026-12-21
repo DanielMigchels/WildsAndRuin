@@ -22,6 +22,7 @@ public sealed class Pathing(World world)
     readonly float[] cost = new float[N * N];
     readonly int[] came = new int[N * N];
     readonly bool[] closed = new bool[N * N];
+    readonly bool[] solid = new bool[N * N];
     readonly PriorityQueue<int, float> open = new();
 
     public static bool Blocked(World w, Vector2 p, int layer, IReadOnlyList<(Vector2 pos, float radius)> obstacles, Vector2 goal, bool dry = false)
@@ -36,6 +37,16 @@ public sealed class Pathing(World world)
     {
         Array.Fill(cost, float.MaxValue);
         Array.Clear(closed);
+        Array.Clear(solid);
+        foreach (var (pos, radius) in obstacles)
+        {
+            if (Vector2.DistanceSquared(pos, to) <= .01f) continue;
+            for (int cy = Math.Max(0, (int)(pos.Y - radius)); cy <= Math.Min(N - 1, (int)(pos.Y + radius)); cy++)
+                for (int cx = Math.Max(0, (int)(pos.X - radius)); cx <= Math.Min(N - 1, (int)(pos.X + radius)); cx++)
+                    if (Vector2.DistanceSquared(new(cx + .5f, cy + .5f), pos) < radius * radius) solid[cy * N + cx] = true;
+        }
+        bool Barred(int cx, int cy) => solid[cy * N + cx] || world.Tile(new(cx + .5f, cy + .5f), layer) is var tile &&
+            (tile == '#' || dry && tile == '~');
         open.Clear();
         int start = (int)from.Y * N + (int)from.X;
         cost[start] = 0;
@@ -59,9 +70,8 @@ public sealed class Pathing(World world)
                 int nx = x + dx, ny = y + dy;
                 if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
                 var next = new Vector2(nx + .5f, ny + .5f);
-                if (Blocked(world, next, layer, obstacles, to, dry)) continue;
-                if (dx != 0 && dy != 0 && (Blocked(world, new(x + dx + .5f, y + .5f), layer, obstacles, to, dry) ||
-                    Blocked(world, new(x + .5f, y + dy + .5f), layer, obstacles, to, dry))) continue;
+                if (Barred(nx, ny)) continue;
+                if (dx != 0 && dy != 0 && (Barred(nx, y) || Barred(x, ny))) continue;
                 int index = ny * N + nx;
                 var g = cost[at] + (dx != 0 && dy != 0 ? 1.414f : 1) * (world.Tile(next, layer) == '~' ? 3 : 1);
                 if (g >= cost[index]) continue;
@@ -79,13 +89,15 @@ public sealed partial class Match
     static readonly int[] SkillOrder = [0, 4, 2, 0, 4, 2, 6];
     Pathing? pathing;
     readonly List<(Vector2 pos, float radius)>[] obstacles = [[], []];
+    // Cave and highland exits, kept clear so bots only change layer on purpose.
+    readonly List<(Vector2 pos, float radius)>[] mouths = [[], []];
     int obstaclesAt = -99;
 
     void Equip(Hero p)
     {
         var team = Players.Where(h => h.Bot && h.Team == p.Team).ToList();
         p.Mind = new BotMind { Role = team.IndexOf(p), Solo = team.Count == 1 };
-        p.Skills = [4, 2, 4, 2, 4, 2, 2];
+        p.Skills = [4, 2, 4, 4, 2, 2, 2];
     }
 
     void Refresh()
@@ -102,20 +114,38 @@ public sealed partial class Match
             foreach (var e in World.Landmarks)
                 if (e.Kind is "Cave" or "Incline") blocked.Add((e.Pos, 1.3f));
         }
+        for (int i = 0; i < mouths.Length; i++)
+        {
+            mouths[i].Clear();
+            foreach (var e in World.Landmarks.Where(e => e.Layer == (i == 0 ? -1 : 1) && e.Kind is "Exit" or "Descent"))
+                mouths[i].Add((e.Pos, 1.3f));
+        }
     }
 
-    // Layer matters only for the surface; bots never leave it.
+    List<(Vector2 pos, float radius)> Blockers(Hero p) => p.Layer switch { 0 => obstacles[p.Team], -1 => mouths[0], _ => mouths[1] };
+
     bool Clear(Hero p, Vector2 to)
     {
         var steps = (int)(Vector2.Distance(p.Pos, to) / .4f) + 1;
         for (int i = 1; i <= steps; i++)
-            if (Pathing.Blocked(World, Vector2.Lerp(p.Pos, to, i / (float)steps), p.Layer, obstacles[p.Team], to, true)) return false;
+            if (Pathing.Blocked(World, Vector2.Lerp(p.Pos, to, i / (float)steps), p.Layer, Blockers(p), to, true)) return false;
         return true;
     }
 
     void GoTo(Hero p, BotMind m, Vector2 goal, float stop)
     {
         if (Vector2.Distance(p.Pos, goal) <= stop) return;
+        // Right after changing layer a bot stands inside a mouth; step out before planning a route.
+        var mouth = World.Landmarks.Find(e => e.Layer == p.Layer && e.Kind is "Cave" or "Exit" or "Incline" or "Descent" &&
+            e.Distance(p) < 1.35f && Vector2.DistanceSquared(e.Pos, goal) > .01f);
+        if (mouth != null)
+        {
+            var away = Direction(p.Pos.X - mouth.Pos.X, p.Pos.Y - mouth.Pos.Y);
+            var toward = Direction(goal.X - p.Pos.X, goal.Y - p.Pos.Y);
+            p.Move = Direction(away.X + toward.X * .5f, away.Y + toward.Y * .5f);
+            if (p.Move == default) p.Move = toward;
+            return;
+        }
         if (Vector2.Distance(p.Pos, goal) < 14 && Clear(p, goal))
         {
             p.Move = Direction(goal.X - p.Pos.X, goal.Y - p.Pos.Y);
@@ -124,9 +154,9 @@ public sealed partial class Match
         if (m.Replan <= Time || Vector2.Distance(m.PathGoal, goal) > 2.5f)
         {
             pathing ??= new(World);
-            m.Path = pathing.Route(p.Pos, goal, stop, p.Layer, obstacles[p.Team], true);
+            m.Path = pathing.Route(p.Pos, goal, stop, p.Layer, Blockers(p), true);
             if (m.Path.Count == 0 && p.Mount == null)
-                m.Path = pathing.Route(p.Pos, goal, stop, p.Layer, obstacles[p.Team]);
+                m.Path = pathing.Route(p.Pos, goal, stop, p.Layer, Blockers(p));
             m.PathGoal = goal;
             m.Replan = Time + 30 + p.Id % 10;
         }
@@ -137,6 +167,12 @@ public sealed partial class Match
         p.Move = Direction(next.X - p.Pos.X, next.Y - p.Pos.Y);
     }
 
+    static Vector2 GateEscape(Hero p, Entity gate)
+    {
+        var away = Direction(p.Pos.X - gate.Pos.X, p.Pos.Y - gate.Pos.Y);
+        return away == default ? Vector2.UnitX : away;
+    }
+
     Entity? Foe(Hero p, BotMind m)
     {
         var sight = 11 + p.Skills[5];
@@ -144,7 +180,7 @@ public sealed partial class Match
             (Phase == "hunt" || h.Distance(p) <= sight)).MinBy(h => h.Distance(p));
         if (hero != null && (Phase == "hunt" || hero.Distance(p) <= 7)) return hero;
         var building = World.Things.Where(e => e.Layer == p.Layer && e.Team is 0 or 1 && e.Team != p.Team && e.Alive &&
-            (e.Structure && e.Kind != "Hall" || e.Machine) && e.Distance(p) < (m.Raider ? 9 : 5)).MinBy(e => e.Distance(p));
+            (e.Structure && e.Kind != "Hall" || e.Machine || e.Kind == "Grunt") && e.Distance(p) < (m.Raider ? 9 : 5)).MinBy(e => e.Distance(p));
         return hero ?? building;
     }
 
@@ -178,8 +214,7 @@ public sealed partial class Match
                 if (workshop.Distance(p) > workshop.Radius + 1.8f) GoTo(p, m, workshop.Pos, workshop.Radius + 1.3f);
                 else
                 {
-                    var kind = Count(p.Team, "Ram") > 0 && Count(p.Team, "Catapult") == 0 ? "Catapult" : "Ram";
-                    Action(p, new("use", kind, workshop.Id));
+                    Action(p, new("use", NextMachine(p.Team), workshop.Id));
                     m.Mode = "idle";
                 }
                 break;
@@ -205,6 +240,16 @@ public sealed partial class Match
             case "gather" when m.Target is { Count: > 0 } node:
                 if (node.Distance(p) > 1.6f) GoTo(p, m, node.Pos, 1.3f);
                 else Action(p, new("use", Id: node.Id));
+                break;
+            case "cave" when m.Target is { } cave:
+                if (p.Layer != 0) m.Mode = "idle";
+                else if (p.AtGate && cave.Distance(p) < 1) p.Move = GateEscape(p, cave);
+                else GoTo(p, m, cave.Pos, .2f);
+                break;
+            case "exit" when m.Target is { } exit:
+                if (p.Layer == 0) m.Mode = "idle";
+                else if (p.AtGate && exit.Distance(p) < 1) p.Move = GateEscape(p, exit);
+                else GoTo(p, m, exit.Pos, .2f);
                 break;
             default:
                 m.Mode = "idle";
@@ -237,7 +282,24 @@ public sealed partial class Match
             return;
         }
         var bank = banks[p.Team];
-        var workshop = World.Things.Find(e => e.Team == p.Team && e.Kind == "Workshop");
+        var squad = Players.Count(h => h.Bot && h.Team == p.Team);
+        var miner = hall.Alive && Phase != "hunt" && (m.Solo || (squad < 3 ? m.Role == 0 : m.Role == 2));
+        var want = miner ? CrystalNeed(p.Team) - p.Cargo[3] : 0;
+        if (p.Layer == -1)
+        {
+            if (foe is Hero && foe.Distance(p) < 6) { m.Mode = "fight"; m.Target = foe; return; }
+            var demons = World.Things.Where(e => e.Kind == "Demon" && e.Alive && e.Layer == p.Layer).ToList();
+            var crystal = want > 0 && p.Cargo.Sum() <= PackSize - 6 ? World.Things.Where(e => e.Kind == "Crystal" &&
+                e.Layer == p.Layer && e.Count > 0 && demons.All(d => d.Distance(e) > 11)).MinBy(e => e.Distance(p)) : null;
+            if (crystal != null) { m.Mode = "gather"; m.Target = crystal; return; }
+            m.Mode = "exit";
+            m.Target = World.Landmarks.Where(e => e.Layer == p.Layer && e.Kind is "Exit" or "Descent")
+                .MinBy(e => e.Distance(p) + Vector2.Distance(e.Pos, hall.Pos) * .5f);
+            return;
+        }
+        if (p.Layer != 0) { m.Mode = "idle"; return; }
+        var workshop = World.Things.Where(e => e.Team == p.Team && e.Kind == "Workshop")
+            .MinBy(e => (e.Order != null ? 1 : 0) + (e.ReadyAt > Time ? 2 : 0));
         var machine = World.Things.Where(e => e.Team == p.Team && e.Machine && e.Rider == 0).MinBy(e => e.Distance(p));
         var crew = Players.Where(h => h.Team == p.Team && h.Mount is { Machine: true }).MinBy(h => h.Distance(p));
         // In large games send skirmishers first; keep a reserve for the siege.
@@ -257,24 +319,29 @@ public sealed partial class Match
         if (Phase == "hunt") { m.Mode = "idle"; return; }
         if (siege && workshop is { Order: null } && workshop.ReadyAt <= Time && m.Role == 0 && hall.Alive)
         {
-            var rams = Count(p.Team, "Ram");
-            var cat = rams > 0 && Count(p.Team, "Catapult") == 0;
-            var price = Machines[cat ? "Catapult" : "Ram"];
-            if ((cat || rams < price.Limit) && bank[0] >= price.Wood && bank[1] >= price.Ore)
+            var name = NextMachine(p.Team);
+            var price = Machines[name];
+            if ((name == "Catapult" || Count(p.Team, "Ram") < price.Limit) &&
+                bank[0] >= price.Wood && bank[1] >= price.Ore && bank[3] >= price.Crystal)
             { m.Mode = "order"; m.Target = workshop; return; }
         }
         if (raid) { m.Mode = "fight"; m.Target = enemy; return; }
         if (!hall.Alive) { m.Mode = "idle"; return; }
+        // One bot per team fetches cave crystal once the siege needs a catapult or a ballista.
+        if (want > 0 && p.Cargo.Sum() <= PackSize - 12 && Built(p.Team, "Workshop") > 0 &&
+            World.Landmarks.Where(e => e.Kind == "Cave").MinBy(e => Vector2.Distance(e.Pos, p.Pos)) is { } cave)
+        { m.Mode = "cave"; m.Target = cave; return; }
+        if (p.Cargo[3] > 0) { m.Mode = "deliver"; m.Target = hall; return; }
         var full = bank.Sum() >= Capacity(p.Team) - 5;
         if (full && (StoreCount(p.Team) >= 2 || bank[0] < 25) || m.Role == 2 && Time > 120 * Hz)
         { m.Mode = "guard"; m.Target = hall; return; }
         if (p.Cargo.Sum() >= 20 || full || workshop == null && bank[0] >= 40 && bank[1] >= 20)
         { m.Mode = "deliver"; m.Target = hall; return; }
         var ore = bank[1] + p.Cargo[1] < (bank[0] + p.Cargo[0]) / 2 + (m.Role % 2) * 8;
-        var want = ore ? "Ore" : "Tree";
-        var node = World.Things.Where(e => e.Layer == 0 && e.Count > 0 &&
-            (e.Kind == want || e.Kind == "Loot" && e.Cargo.Sum() > 0) && e.Distance(p) < 65)
+        Entity? Nearest(string kind) => World.Things.Where(e => e.Layer == 0 && e.Count > 0 &&
+            (e.Kind == kind || e.Kind == "Loot" && e.Cargo.Sum() > 0) && e.Distance(p) < 65)
             .MinBy(e => e.Distance(p) - (e.Kind == "Loot" ? 6 : 0));
+        var node = Nearest(ore ? "Ore" : "Tree") ?? Nearest(ore ? "Tree" : "Ore");
         if (node != null) { m.Mode = "gather"; m.Target = node; return; }
         if (p.Cargo.Sum() > 0 && hall.Alive) { m.Mode = "deliver"; m.Target = hall; return; }
         m.Mode = "guard";
@@ -306,8 +373,13 @@ public sealed partial class Match
         if (m.NextBuild > Time) return;
         m.NextBuild = Time + 3 * Hz;
         var bank = banks[p.Home];
+        var ballista = Buildings["Ballista"];
         var kind = Count(p.Team, "Workshop") == 0 ? "Workshop" :
             StoreCount(p.Home) < 2 && bank.Sum() > Capacity(p.Home) * .7f ? "Store" :
+            Count(1 - p.Home, "Catapult") > 0 && Count(p.Home, "Ballista") == 0 && bank[0] >= ballista.Wood &&
+                bank[1] >= ballista.Ore && bank[3] >= ballista.Crystal ? "Ballista" :
+            Count(p.Home, "Ram") > 0 && Count(p.Home, "Workshop") < Machines["Catapult"].NeedCount &&
+                bank[0] >= 60 && bank[1] >= 30 ? "Workshop" :
             bank[0] >= 95 && bank[1] >= 40 && Count(p.Home, "Turret") < 2 ? "Turret" : null;
         if (kind == null) return;
         var around = MathF.Atan2(p.Pos.Y - hall.Pos.Y, p.Pos.X - hall.Pos.X) + (Hash(Time, p.Id) - .5f) * 1.8f;
@@ -317,6 +389,22 @@ public sealed partial class Match
 
     int Count(int team, string kind) => World.Things.Count(e => e.Team == team && e.Kind == kind && e.Alive);
     int StoreCount(int team) => Count(team, "Store");
+
+    string NextMachine(int team)
+    {
+        var catapult = Machines["Catapult"];
+        return Count(team, "Ram") > 0 && Count(team, "Catapult") == 0 && Built(team, "Workshop") >= catapult.NeedCount &&
+            banks[team][3] >= catapult.Crystal ? "Catapult" : "Ram";
+    }
+
+    int CrystalNeed(int team)
+    {
+        var need = 0;
+        if (Count(team, "Ram") > 0 && Count(team, "Catapult") == 0 && !World.Things.Any(e => e.Team == team && e.Order == "Catapult"))
+            need += Machines["Catapult"].Crystal;
+        if (Count(1 - team, "Catapult") > 0 && Count(team, "Ballista") == 0) need += Buildings["Ballista"].Crystal;
+        return need - banks[team][3];
+    }
 
     static float Hash(int a, int b) => (uint)(a * 73856093 ^ b * 19349663) % 1000 / 1000f;
 }

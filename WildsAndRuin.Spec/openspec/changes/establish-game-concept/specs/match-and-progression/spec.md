@@ -110,7 +110,7 @@ Skills SHALL reset each match and cap at 10. Health raises maximum HP, Combat ra
 
 ### Requirement: Voluntary Cursed conversion
 
-Before match end, a player MAY accept an irreversible conversion at the underground chamber after a warning. The server SHALL allow at most two conversions per match, none in a duel, and leave at least one defender per team. Death does not free a slot.
+Before match end, a player MAY accept an irreversible conversion at the underground chamber after a warning. The server SHALL allow at most two conversions per match, none in a duel, and leave at least one defender per team. Death does not free a slot; the first Cursed death closes conversion for the rest of the match.
 
 #### Scenario: Accept the curse
 - **GIVEN** a Cursed slot is available and the player can convert
@@ -120,7 +120,7 @@ Before match end, a player MAY accept an irreversible conversion at the undergro
 
 #### Scenario: Reject or unavailable conversion
 - **GIVEN** a player reaches the Cursed chamber
-- **WHEN** the player rejects the warning or the server-fixed limit has been reached
+- **WHEN** the player rejects the warning, the server-fixed limit has been reached, or the book is closed after a Cursed death
 - **THEN** the player remains on their regular team
 
 ### Requirement: Hidden faction
@@ -134,7 +134,7 @@ Outside tutorial chapter 3 the game SHALL NOT use the word "Cursed" in the lobby
 
 ### Requirement: Cursed information and elimination
 
-Cursed players SHALL see all players on their minimap regardless of normal scouting limits. A killed Cursed player SHALL become a ghost for their former team, without global player visibility, and SHALL only assist by sending blessings. If all active Cursed players are killed before the final hunt, the regular contest resumes; if exactly one Town Hall remains, its team SHALL win.
+Cursed players SHALL see all players on their minimap regardless of normal scouting limits. A killed Cursed player SHALL respawn as a regular hero of their former team and SHALL close the book for every player for the remainder of the match. If all active Cursed players are killed before the final hunt, the regular contest resumes; if exactly one Town Hall remains, its team SHALL win.
 
 #### Scenario: Cursed eliminated with one Town Hall remaining
 - **GIVEN** one Town Hall has been destroyed and at least one Cursed player is active

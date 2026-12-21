@@ -67,6 +67,37 @@ function model(kind, team = -1, weapon = 'Sword') {
       break;
     case 'Lookout': case 'Turret': case 'Watchtower': case 'Overlook':
       tower(0, 0, 2.4); banner(0, 4, 0); break;
+    case 'Ballista':
+      cube(stone, 0, .9, 0, 1.25, 1.8, 1.25);
+      cube('#706358', 0, 1.82, 0, 1.5, .24, 1.5);
+      cube(timber, 0, 2.2, .05, .22, .22, 1.7);
+      cube(timber, 0, 2.2, .75, 2.1, .13, .15);
+      cube('#d8dde0', 0, 2.38, .35, .09, .09, 1.7);
+      cone('#ced8dd', 0, 2.38, 1.3, .13, .4, 4);
+      cube('#2d2529', 0, 1.1, .64, .26, .6, .04);
+      banner(-.5, 2.6, -.4);
+      break;
+    case 'House':
+      cube('#bb8956', 0, .6, 0, 1.9, 1.2, 1.55);
+      cube(timber, 0, .08, 0, 2.05, .16, 1.7);
+      for (const s of [-1, 1]) cube(roof, s * .55, 1.5, 0, 1.45, .17, 1.95, -s * .62);
+      cube('#40261f', 0, .5, .79, .5, .95, .06);
+      cube('#ffcf68', .62, .8, .79, .3, .3, .06);
+      cube(stone, -.65, 1.75, -.35, .3, .9, .3);
+      cube(flag, .88, 1.3, .8, .26, .5, .05);
+      break;
+    case 'Grunt':
+      for (const s of [-1, 1]) cube('#432c22', s * .12, .14, 0, .16, .28, .18);
+      cube(flag, 0, .45, 0, .42, .45, .32);
+      gem('#d9b98e', 0, .86, 0, .27, .26, .25);
+      cone('#c9a46a', 0, 1.06, 0, .22, .22, 6);
+      cube(timber, .3, .55, .1, .07, .75, .07, -.25);
+      cube('#cfdade', .38, .92, .1, .26, .1, .07, -.25);
+      if (weapon === 'load') {
+        gem('#a98354', 0, .6, -.28, .3, .3, .22);
+        cube('#6c4a2d', 0, .78, -.28, .18, .06, .16);
+      }
+      break;
     case 'Ram': case 'Catapult':
       cube(timber,0,.42,0,1.35,.28,2.15);
       for (const x of [-.73,.73]) for (const z of [-.75,.75]) {
@@ -154,6 +185,10 @@ function model(kind, team = -1, weapon = 'Sword') {
       break;
     case 'Cave': case 'Exit': case 'Incline': case 'Descent':
       for (const x of [-1, 1]) gem('#766c64', x, .8, 0, .65, 1.25, .8);
+      // A tall pennant keeps the way up and down visible above the treeline.
+      cube('#482a21', -1.3, 2.9, -.6, .09, 5.8, .09);
+      cube('#7ee6ff', -.85, 5.35, -.6, .95, .52, .05);
+      gem('#fff0a0', -1.3, 5.95, -.6, .14, .18, .14);
       if (kind === 'Cave' || kind === 'Exit') gem('#928379', 0, 1.94, 0, 1.65, .58, .86);
       else for (let i = 0; i < 8; i++) {
         const step = kind === 'Incline' ? i : 7-i;
@@ -404,14 +439,14 @@ export function createScene(canvas) {
     const keep = new Set();
     for (const e of [...data.things, ...data.heroes.filter(h => h.layer === layer)]) {
       const kind = e.kind || 'Hero';
-      const key = `${data.common.id}/${e.id}/${kind}/${e.team}/${!!e.mounted}/${e.weapon}`;
+      const key = `${data.common.id}/${e.id}/${kind}/${e.team}/${!!e.mounted}/${e.weapon}/${e.load > 0}`;
       keep.add(key);
       let obj = pieces.get(key);
       if (!obj) {
         obj = new T.Group();
         const scale = kind === 'Demon' || kind === 'Den' ? 1.55 : kind === 'Tree' ? .6 + Math.abs(e.id % 5) / 10 :
           kind === 'Cave' || kind === 'Exit' ? 1.6 : ['Store','Forge','Blacksmith','Workshop'].includes(kind) ? .65 : 1;
-        const body = place(obj, kind, e.team, 0, e.mounted ? .92 : 0, 0, scale, e.weapon);
+        const body = place(obj, kind, e.team, 0, e.mounted ? .92 : 0, 0, scale, e.weapon ?? (e.load > 0 ? 'load' : undefined));
         if (e.mounted) place(obj, 'Horse', e.team, 0, 0, 0);
         const shade = shadow.clone(); shade.position.y = .024; shade.scale.multiplyScalar(scale);
         obj.add(shade);
@@ -423,8 +458,9 @@ export function createScene(canvas) {
       }
       const info = obj.userData;
       if (e.kind) {
-        obj.position.set(e.x,0,e.y);
-        if (e.kind !== 'Tree') obj.rotation.y = -e.angle;
+        if (e.kind !== 'Grunt') obj.position.set(e.x,0,e.y);
+        if (e.kind === 'Grunt') obj.rotation.y = PI / 2 - e.angle;
+        else if (e.kind !== 'Tree') obj.rotation.y = -e.angle;
         if (e.rider) {
           const operator = data.heroes.find(h=>h.id===e.rider);
           if (operator) obj.rotation.y = Math.atan2(operator.ax,operator.ay);
@@ -459,7 +495,7 @@ export function createScene(canvas) {
       }));
       m.position.set(e.x, area ? .04 : 1, e.y);
       if (area) m.rotation.x = -PI / 2;
-      m.scale.setScalar(area ? (e.kind === 'Inferno' ? 3 : 2) / .68 : e.kind === 'Fireball' ? .42 : .19);
+      m.scale.setScalar(area ? (e.kind === 'Inferno' ? 4 : 2) / .68 : e.kind === 'Fireball' ? .42 : .19);
       scene.add(m); effects.push(m);
     }
   }
@@ -473,6 +509,12 @@ export function createScene(canvas) {
     const dt = Math.min(.1, time - last); last = time;
     for (const obj of pieces.values()) {
       const {entity:e, body} = obj.userData;
+      if (e.kind === 'Grunt') {
+        const target = new T.Vector3(e.x, 0, e.y), walking = target.distanceTo(obj.position) > .02;
+        obj.position.lerp(target, target.distanceTo(obj.position) > 3 ? 1 : 1 - Math.exp(-12 * dt));
+        body.position.y = walking ? .07 * Math.abs(Math.sin(time * 12 + e.id)) : 0;
+        continue;
+      }
       if (e.kind) continue;
       const target = new T.Vector3(e.x, 0, e.y);
       obj.position.lerp(target, target.distanceTo(obj.position) > 3 ? 1 : 1 - Math.exp(-20 * dt));

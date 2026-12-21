@@ -19,8 +19,10 @@ public sealed partial class Match
     {
         var bank = banks[team];
         int excess = bank.Sum() - Capacity(team);
-        for (int i = 2; i >= 0 && excess > 0; i--)
+        // Food spoils first and hard-won crystal last.
+        foreach (var i in new[] { 2, 1, 0, 3 })
         {
+            if (excess <= 0) break;
             int lost = Math.Min(excess, bank[i]);
             excess -= lost;
             bank[i] -= lost;
@@ -41,7 +43,7 @@ public sealed partial class Match
     {
         if (p.Cargo.Sum() == 0) return;
         World.Add(new("Loot", p.Pos, p.Layer) { Cargo = p.Cargo });
-        p.Cargo = [0, 0, 0];
+        p.Cargo = [0, 0, 0, 0];
     }
 
     void Reward(Hero p, string move, string? weapon = null)
@@ -105,7 +107,7 @@ public sealed partial class Match
             case "Tree": case "Ore": case "Crystal": case "Bloom": case "Mushroom": case "Berry": case "Sawmill":
                 if (e.Kind == "Crystal" && p.Skills[3] < 4) { Notify(p, "Mining 4 required."); return; }
                 if (e.Kind == "Mushroom" && p.Skills[1] < 2 || e.Kind == "Bloom" && p.Skills[1] < 4) return;
-                int index = e.Kind switch { "Tree" or "Sawmill" => 0, "Ore" or "Crystal" => 1, _ => 2 };
+                int index = e.Kind switch { "Tree" or "Sawmill" => 0, "Ore" => 1, "Crystal" => 3, _ => 2 };
                 var yield = Math.Min(PackSize - p.Cargo.Sum(), e.Kind switch
                 {
                     "Sawmill" => 8, "Tree" => 5 + p.Skills[2] / 2,
@@ -116,7 +118,7 @@ public sealed partial class Match
                 p.Cargo[index] += yield;
                 if (--e.Count == 0) World.Things.Remove(e);
                 else p.NextUse = Time + 12;
-                Notify(p, $"+{yield} {new[] { "wood", "ore", "food" }[index]}");
+                Notify(p, $"+{yield} {new[] { "wood", "ore", "food", "crystal" }[index]}");
                 break;
             case "Loot":
                 Transfer(e.Cargo, p.Cargo, PackSize);
@@ -147,14 +149,17 @@ public sealed partial class Match
                 break;
             case "Book":
                 if (c.Text != "accept") break;
-                if (converted >= limit || (Tutorial == 0 && Players.Count(h => h.Team == p.Team && !h.Ghost) < 2))
+                if (converted >= limit || (Tutorial == 0 && Players.Count(h => h.Team == p.Team) < 2))
                 { Notify(p, "The book will not open for you."); break; }
                 Drop(p);
                 shots.RemoveAll(s => s.Owner == p);
                 zones.RemoveAll(z => z.Owner == p);
                 converted++;
+                p.KeptMoves.Clear();
+                p.KeptMoves.AddRange(p.Moves);
+                p.KeptWeapon = p.Weapon;
                 p.Team = 2;
-                p.Hp = p.Max = 350 + 15 * p.Skills[0];
+                p.Hp = p.Max = 1000 + 50 * p.Skills[0];
                 p.Moves.Clear();
                 p.Moves.AddRange(["Fireball", "Inferno", "Ashen ward", "Flight"]);
                 p.Weapon = "Ember bolt";

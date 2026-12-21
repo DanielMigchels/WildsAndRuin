@@ -53,6 +53,8 @@ public class WorldTests
         Assert.All(trees, t => Assert.Equal('.', w.Tile(t.Pos, 0)));
         Assert.All(trees, t => Assert.Equal(1, t.Count));
         Assert.All(trees, t => Assert.Equal(t.Count, t.Full));
+        Assert.All(w.Landmarks.Where(e => e.Kind is "Cave" or "Exit" or "Incline" or "Descent" && e.Layer == 0),
+            site => Assert.DoesNotContain(trees, t => Vector2.Distance(t.Pos, site.Pos) < 6));
     }
 
     [Fact]

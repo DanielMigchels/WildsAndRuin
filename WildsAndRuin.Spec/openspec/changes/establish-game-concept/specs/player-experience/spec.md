@@ -68,7 +68,7 @@ The view SHOULD minimize competitive advantages from ultrawide aspect ratios and
 
 ### Requirement: Adaptive score
 
-The game SHALL loop a four-minute, multi-section score starting at match start. Work adds percussion; depth, altitude, low health and the ghost state change the mix. The final hunt jumps to the tense section. Victory and defeat play separate stingers. Music and effects volumes remain separate.
+The game SHALL loop a four-minute, multi-section score starting at match start. Work adds percussion; depth, altitude and low health change the mix. The final hunt jumps to the tense section. Victory and defeat play separate stingers. Music and effects volumes remain separate.
 
 #### Scenario: Enter a fight
 - **GIVEN** a hero exploring in calm music

@@ -157,7 +157,7 @@ namespace WildsAndRuin
                 }
                 return;
             }
-            if (cmd.Op == "chat" && !p.Ghost && room.Phase != "end" &&
+            if (cmd.Op == "chat" && room.Phase != "end" &&
                 text.Length is > 0 and <= 160 && Environment.TickCount64 >= peer.NextChat)
             {
                 peer.NextChat = Environment.TickCount64 + 600;

@@ -114,6 +114,11 @@ test('a solo host starts against bots from an empty build and keeps unspent poin
   await page.getByRole('button',{name:'Increase Combat'}).click();
   await expect(page.locator('#skillList')).toContainText('19 points available');
   await page.keyboard.press('Escape');
+  await expect(page.locator('#dialog')).not.toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button',{name:'Leave match'})).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#dialog')).not.toBeVisible();
   await expect(page.locator('#hud')).not.toContainText('Cursed');
   await page.waitForTimeout(1500);
   expect(errors).toEqual([]);
@@ -137,6 +142,9 @@ test('practice: gather, deposit, build and inspect the atlas', async ({page}) =>
   await page.keyboard.press('Escape');
   await page.keyboard.press('b');
   await expect(page.locator('[data-n="Workshop"]')).toBeDisabled();
+  await expect(page.locator('[data-n="House"]')).toBeDisabled();
+  await expect(page.locator('[data-n="House"]')).toContainText('Requires a finished Farm');
+  await expect(page.locator('[data-n="Ballista"]')).toContainText('Requires a finished Workshop');
   await page.locator('[data-n="Wall"]').click();
   await page.mouse.dblclick(530, 520);
   await expect(page.locator('#storage')).toContainText('0/200');
@@ -157,7 +165,7 @@ test('the book warns before conversion and all four Cursed abilities work', asyn
   await page.keyboard.up('d');
   await page.keyboard.up('s');
   await page.keyboard.press('e');
-  await expect(page.locator('#dialog')).toContainText('one life');
+  await expect(page.locator('#dialog')).toContainText('book closes for everyone this match');
   await page.getByRole('button',{name:'Become Cursed'}).click();
   await expect(page.locator('#belt')).toContainText('Ember bolt');
   for (const key of ['1','2','3','4']) await page.keyboard.press(key);

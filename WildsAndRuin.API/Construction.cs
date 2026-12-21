@@ -4,7 +4,8 @@ namespace WildsAndRuin;
 
 public sealed partial class Match
 {
-    record Recipe(int Wood, int Ore, int Hp = 0, int Seconds = 0, int Limit = 0);
+    // Endgame recipes need finished buildings and cave crystal (Mining 4) instead of waiting for the clock.
+    record Recipe(int Wood, int Ore, int Hp = 0, int Seconds = 0, int Limit = 0, int Crystal = 0, string? Needs = null, int NeedCount = 1);
     static readonly Dictionary<string, Recipe> Smith = new()
     {
         ["Sword"] = new(2, 6), ["Long axe"] = new(6, 10), ["Bow"] = new(10, 2)
@@ -15,22 +16,42 @@ public sealed partial class Match
         ["Gate"] = new(15, 5, 300), ["Barricade"] = new(4, 0, 90),
         ["Store"] = new(25, 0, 220, 8), ["Lookout"] = new(20, 5, 200, 10),
         ["Farm"] = new(30, 0, 180, 10), ["Turret"] = new(35, 10, 280, 15, 4),
-        ["Workshop"] = new(40, 20, 350, 15)
+        ["Workshop"] = new(40, 20, 350, 15),
+        ["House"] = new(35, 10, 240, 12, 5, Needs: "Farm"),
+        ["Ballista"] = new(80, 50, 420, 20, 3, 16, "Workshop")
     };
     static readonly Dictionary<string, Recipe> Machines = new()
     {
-        ["Ram"] = new(40, 15, 600, 30, 2), ["Catapult"] = new(60, 30, 350, 60, 1)
+        ["Ram"] = new(40, 15, 600, 30, 2), ["Catapult"] = new(180, 100, 350, 75, 1, 40, "Workshop", 3)
     };
+
+    int Built(int team, string kind) =>
+        World.Things.Count(e => e.Team == team && e.Kind == kind && e.Alive && e.ReadyAt <= Time);
+
+    bool Unmet(Recipe price, Hero p, string name)
+    {
+        if (price.Needs == null) return false;
+        var have = Built(p.Team, price.Needs);
+        if (have >= price.NeedCount) return false;
+        Notify(p, price.NeedCount == 1 ? $"{name} needs a finished {price.Needs}." :
+            $"{name} needs {price.NeedCount} finished {price.Needs}s ({have}/{price.NeedCount}).");
+        return true;
+    }
 
     bool Pay(Hero p, Recipe price, int[] stock, int count)
     {
-        if (stock[0] < price.Wood * count || stock[1] < price.Ore * count)
+        var missing = new List<string>();
+        if (stock[0] < price.Wood * count) missing.Add($"{price.Wood * count - stock[0]} wood");
+        if (stock[1] < price.Ore * count) missing.Add($"{price.Ore * count - stock[1]} ore");
+        if (stock[3] < price.Crystal * count) missing.Add($"{price.Crystal * count - stock[3]} crystal");
+        if (missing.Count > 0)
         {
-            Notify(p, stock == p.Cargo ? "Not enough materials in your pack." : "Not enough stored materials.");
+            Notify(p, $"Need {string.Join(" and ", missing)} {(stock == p.Cargo ? "in your pack." : "in storage.")}");
             return false;
         }
         stock[0] -= price.Wood * count;
         stock[1] -= price.Ore * count;
+        stock[3] -= price.Crystal * count;
         return true;
     }
 
@@ -43,6 +64,7 @@ public sealed partial class Match
         { Notify(p, "Build on foot on dry ground with a standing Hall."); return; }
         if (price.Limit > 0 && Count(p.Team, c.Text) >= price.Limit)
         { Notify(p, $"Team limit: {price.Limit} {c.Text}."); return; }
+        if (Unmet(price, p, c.Text)) return;
         var end = new Vector2(c.X, c.Y);
         bool wall = c.Text is "Wall" or "Stone wall";
         var start = wall && c.N == 1 ? new Vector2(c.Ax, c.Ay) : end;
@@ -89,6 +111,7 @@ public sealed partial class Match
             !World.Halls[p.Team].Alive) { Notify(p, "Workshop unavailable."); return; }
         if (World.Things.Count(e => e.Team == p.Team && (e.Kind == name || e.Order == name)) >= recipe.Limit)
         { Notify(p, $"Team limit: {recipe.Limit} {name}."); return; }
+        if (Unmet(recipe, p, name)) return;
         if (!Pay(p, recipe, banks[p.Team], 1)) return;
         workshop.Order = name;
         workshop.Work = 0;

@@ -27,6 +27,14 @@ The surface SHALL contain mountain ranges that are impassable on the ground and 
 - **THEN** one interaction awards resources immediately and removes the node, without a skill point
 - **AND** a full pack leaves the node intact
 
+#### Scenario: Find a way up or down
+- **GIVEN** a cave mouth, exit, incline or descent that the team has discovered
+- **THEN** no tree or resource stands within 6 units of it, and a tall pennant and pulsing ground ring make it visible
+
+#### Scenario: Ore outlasts a crowded match
+- **GIVEN** the surface of any seed
+- **THEN** it contains ore seams along reachable mountain edges in addition to scattered ore, so twelve miners cannot exhaust it in the first minutes
+
 ### Requirement: Connected world layers
 
 The same seed SHALL reproduce the same world. Underground chambers SHALL connect through winding tunnels and alternate routes, with minerals but no food nodes. Highlands SHALL be broad plateaus connected by ridges and bridges. Each entrance SHALL have a matching return passage. All landmarks SHALL be reachable. Normal play SHALL show only the active layer. Tutorial routes MAY have fixed waypoints.
@@ -77,7 +85,13 @@ The server SHALL remember discovered POIs by team and layer, withhold undiscover
 
 ### Requirement: Resource gathering and delivery
 
-Players SHALL carry up to 50 combined wood, ore and food. Carried resources SHALL drop when their carrier dies and SHALL be collectible by any player, including teammates. A team without a Town Hall SHALL no longer be able to deposit resources.
+Players SHALL carry up to 50 combined wood, ore, food and crystal. Crystal SHALL be gathered only underground by heroes with Mining 4 or higher. Carried resources SHALL drop when their carrier dies and SHALL be collectible by any player, including teammates. A team without a Town Hall SHALL no longer be able to deposit resources.
+
+#### Scenario: Mine cave crystal
+- **GIVEN** a hero with Mining 4 reaches an underground crystal node
+- **WHEN** they gather it
+- **THEN** crystal is added to its own inventory and shared-storage resource
+- **AND** a hero below Mining 4 cannot deplete the node
 
 #### Scenario: A carrier is defeated
 - **GIVEN** a player is carrying resources
@@ -91,7 +105,7 @@ Players SHALL carry up to 50 combined wood, ore and food. Carried resources SHAL
 
 ### Requirement: Shared storage and construction
 
-Teams SHALL share 200 storage plus 150 per finished warehouse. Construction consumes stored wood and ore. Connected wood and stone walls SHALL preview the cost and place atomically. Gates admit allies but block enemies. Teams MAY have four damaging turrets including unfinished towers. Large structures take time to activate. Lookouts extend vision; farms grow limited, collectible food.
+Teams SHALL share 200 storage plus 150 per finished warehouse. Construction consumes stored wood, ore and crystal. Connected wood and stone walls SHALL preview the cost and place atomically. Gates admit allies but block enemies. Teams MAY have four damaging turrets including unfinished towers. Large structures take time to activate. Lookouts extend vision; farms grow limited, collectible food.
 
 #### Scenario: Invalid wall line
 - **WHEN** any segment overlaps an obstacle or the total cost exceeds storage
@@ -109,20 +123,58 @@ Teams SHALL share 200 storage plus 150 per finished warehouse. Construction cons
 
 ### Requirement: Workshop production
 
-A Workshop SHALL cost 40 wood and 20 ore. An ally at a finished Workshop MAY order a ram (40 wood, 15 ore, 30 seconds, 600 HP) or catapult (60 wood, 30 ore, 60 seconds, 350 HP). Reserve shared materials and a team slot immediately (two rams and one catapult including orders). Destroying the Workshop cancels its unfinished order. Nearby helpers accelerate production.
+A Workshop SHALL cost 40 wood and 20 ore. An ally at a finished Workshop MAY order a ram (40 wood, 15 ore, 30 seconds, 600 HP). A catapult SHALL require three finished Workshops and cost 180 wood, 100 ore and 40 crystal (75 seconds, 350 HP); no match-clock unlock applies. Reserve shared materials and a team slot immediately (two rams and one catapult including orders). Destroying the Workshop cancels its unfinished order. Nearby helpers accelerate production.
 
 #### Scenario: Reserve a siege slot
 - **GIVEN** a Workshop is building a catapult
 - **WHEN** an ally requests another catapult at a second Workshop
 - **THEN** the order is rejected without charging shared resources
 
+#### Scenario: Catapult requires an established siege base
+- **GIVEN** a team has fewer than three finished Workshops or insufficient materials
+- **WHEN** an ally orders a catapult
+- **THEN** the order is rejected, nothing is charged and the unmet requirement is shown
+
 ### Requirement: Siege operation
 
-Machines SHALL require an allied operator, move slowly on land, take damage and be abandoned on death or dismount. Rams deal 120 damage to adjacent enemy structures every two seconds. Stationary catapults deal 150 structural damage at range 5-14 every five seconds. Neither attacks heroes. Operators cannot use personal attacks, harvest or sprint.
+Machines SHALL require an allied operator, move slowly on land, take damage and be abandoned on death or dismount. Rams deal 120 damage to adjacent enemy structures every two seconds. Stationary catapults deal 150 structural damage at range 5-14 every five seconds. Neither attacks heroes. Operators cannot use personal attacks, harvest or sprint. The operator's HUD and the machine's world label SHALL show its current and maximum health.
 
 #### Scenario: Crew a siege
 - **WHEN** an ally takes control of a finished machine, travels to the enemy Hall and attacks in range
 - **THEN** the Hall loses health at the machine's rate, and dismounting stops attacks
+
+#### Scenario: Watch a machine take damage
+- **GIVEN** an operator controls a ram
+- **WHEN** an enemy damages the ram
+- **THEN** the operator's HUD shows the lower health on a meter that turns warning-coloured at half and critical at a quarter
+
+### Requirement: Ballista
+
+A team SHALL be able to build up to three ballistae (80 wood, 50 ore, 16 crystal, 20 seconds, 420 HP), each requiring a finished Workshop. A finished ballista SHALL shoot the nearest enemy siege machine within 17 units on its layer every two seconds, preferring catapults: 70 damage to a catapult, 35 to a ram. It never targets heroes or structures and warns the operator of the machine it hits.
+
+#### Scenario: Shoot down artillery
+- **GIVEN** an enemy catapult and ram within 17 units of a finished ballista
+- **WHEN** the ballista fires
+- **THEN** the catapult loses 70 health first and the ram is hit only once no catapult is in range
+
+### Requirement: Houses and grunts
+
+A team SHALL be able to build up to five houses (35 wood, 10 ore, 12 seconds, 240 HP), each requiring a finished Farm. Each finished house SHALL keep one 70 HP grunt that gathers wood and ore within 30 units and delivers it to its Hall without crediting any player. A killed grunt drops its cargo as loot and respawns at its house after 20 seconds; a destroyed house disbands its grunt.
+
+#### Scenario: House needs a farm
+- **GIVEN** a team has no finished Farm
+- **WHEN** a player tries to build a House
+- **THEN** construction is rejected without spending materials
+
+#### Scenario: A grunt is killed and replaced
+- **GIVEN** a grunt carrying wood
+- **WHEN** an enemy or turret kills it
+- **THEN** its cargo drops as loot, no reward is granted and a new grunt appears at the house after 20 seconds
+
+#### Scenario: A grunt supplies the Hall
+- **GIVEN** a finished house and resources in range
+- **WHEN** the grunt fills its 12-unit pack, favouring a two-to-one wood-to-ore stock
+- **THEN** it walks to the Hall and the shared bank grows without awarding skill points
 
 ### Requirement: Swimming
 

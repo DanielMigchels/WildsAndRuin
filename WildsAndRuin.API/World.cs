@@ -13,47 +13,61 @@ public class Entity(string kind, Vector2 pos, int layer = 0, int team = -1, floa
     public string? Order;
     public float Angle;
     public bool Machine => Kind is "Ram" or "Catapult";
-    public bool Structure => Kind is "Hall" or "Turret" or "Store" or "Wall" or "Stone wall" or "Gate" or "Workshop" or "Farm" or "Lookout" or "Barricade";
-    public int[] Cargo = [0, 0, 0];
+    public bool Structure => Kind is "Hall" or "Turret" or "Store" or "Wall" or "Stone wall" or "Gate" or "Workshop" or "Farm"
+        or "Lookout" or "Barricade" or "House" or "Ballista";
+    public int[] Cargo = [0, 0, 0, 0];
     public bool Alive => Hp > 0;
     public float Radius => Kind == "Hall" ? 1.9f : Structure ? 1 : .5f;
     public float Distance(Entity other) => Layer == other.Layer ? Vector2.Distance(Pos, other.Pos) : float.MaxValue;
     public bool Solid => Structure && Alive;
     public object Public() => new { Id, Kind, x = Pos.X, y = Pos.Y, Team, Hp, Max, Rider, Count, Full,
-        Layer, Started, ReadyAt, Order, Work, Duration, Angle, food = Cargo[2] };
+        Layer, Started, ReadyAt, Order, Work, Duration, Angle, food = Cargo[2], load = Cargo[0] + Cargo[1] + Cargo[3] };
+}
+
+public sealed class Grunt(Vector2 pos, int team, int house) : Entity("Grunt", pos, 0, team, 70)
+{
+    public readonly int House = house;
+    public string Mode = "gather";
+    public Entity? Target;
+    public List<Vector2> Path = [];
+    public Vector2 PathGoal, Last = pos;
+    public int Replan, Wait;
+    public readonly Dictionary<int, int> Skip = [];
 }
 
 public sealed class Hero() : Entity("Hero", default, team: 0)
 {
     public string Name = "", Weapon = "Knife", Notice = "";
-    public int Home, Kills, Deaths, Points, Respawn, Fly, Ward, Reveal, Sight, NextUse, Bless, LastInput, NoticeUntil, Swing, Deliveries;
+    public int Home, Kills, Deaths, Points, Respawn, Fly, Ward, Reveal, Sight, NextUse, LastInput, NoticeUntil, Swing, Deliveries;
     public float Shield, Stamina = 100;
     public bool Sprint, Sprinting, Exhausted;
     public int RecoverAt, SwingLength, NextPing;
     public int[] Skills = new int[7], Cool = new int[5];
-    public bool Ready, Attack, Tap, Ghost, Watching, AtGate, Bot;
+    public bool Ready, Attack, Tap, Watching, AtGate, Bot;
     public BotMind? Mind;
     public Vector2 Move, Aim = Vector2.UnitX, Landing;
     public Entity? Mount;
     public float Charge;
     public readonly List<string> Moves = [];
     public readonly List<string> Weapons = ["Knife"];
-    public bool Cursed => Team == 2 && !Ghost;
+    public readonly List<string> KeptMoves = [];
+    public string KeptWeapon = "Knife";
+    public bool Cursed => Team == 2;
     public float Damage(float amount) => amount * (1 + Skills[4] * .05f);
     public void Heal(float amount) => Hp = Math.Min(Max, Hp + amount);
 
     public void Reset()
     {
         Home = Team = Layer = Kills = Deaths = Points = Respawn = Fly = Ward = Reveal = Sight =
-            NextUse = Bless = LastInput = NoticeUntil = Swing = Deliveries = 0;
+            NextUse = LastInput = NoticeUntil = Swing = Deliveries = 0;
         Shield = Charge = Hp = Max = 0;
-        Tap = Attack = Ready = Ghost = Watching = AtGate = false;
+        Tap = Attack = Ready = Watching = AtGate = false;
         Mount = null;
         Move = default;
         Aim = Vector2.UnitX;
         Skills = new int[7];
         Cool = new int[5];
-        Cargo = [0, 0, 0];
+        Cargo = [0, 0, 0, 0];
         Weapon = "Knife";
         Stamina = 100;
         RecoverAt = SwingLength = NextPing = 0;
@@ -61,6 +75,8 @@ public sealed class Hero() : Entity("Hero", default, team: 0)
         Moves.Clear();
         Weapons.Clear();
         Weapons.Add("Knife");
+        KeptMoves.Clear();
+        KeptWeapon = "Knife";
     }
 }
 
@@ -313,7 +329,8 @@ public sealed class World
             for (int x = cx - 2; x <= cx + 2; x++)
                 for (int y = cy - 2; y <= cy + 2; y++)
                     if (cells.TryGetValue((layer, x, y), out var list) && list.Any(e =>
-                        Vector2.Distance(pos, e.Pos) < (e.Kind == "Hall" ? 8 : fixedSites.Contains(e) ? 3 : spacing)))
+                        Vector2.Distance(pos, e.Pos) < (e.Kind == "Hall" ? 8 :
+                            e.Kind is "Cave" or "Exit" or "Incline" or "Descent" ? 6.5f : fixedSites.Contains(e) ? 3 : spacing)))
                         return true;
             return false;
         }
@@ -357,6 +374,27 @@ public sealed class World
             if (rng.NextSingle() > (density > .54f ? .92f : density > .47f ? .4f : .06f) ||
                 Tile(pos, 0) != '.' || Crowded(pos, 0, 1.4f)) continue;
             Grow("Tree", pos, 0, 1);
+        }
+        // Ore seams hug the rock, so mining outlasts the first minutes of a crowded match.
+        var reach = new bool[Size, Size];
+        var open = new Queue<(int x, int y)>();
+        reach[(int)Halls[0].Pos.X, (int)Halls[0].Pos.Y] = true;
+        open.Enqueue(((int)Halls[0].Pos.X, (int)Halls[0].Pos.Y));
+        while (open.TryDequeue(out var at))
+            foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+            {
+                int nx = at.x + dx, ny = at.y + dy;
+                if (nx < 0 || ny < 0 || nx >= Size || ny >= Size || reach[nx, ny] || Tile(new(nx + .5f, ny + .5f), 0) == '#') continue;
+                reach[nx, ny] = true;
+                open.Enqueue((nx, ny));
+            }
+        bool NearRock(Vector2 pos) => Enumerable.Range(-3, 7).Any(dx => Enumerable.Range(-3, 7).Any(dy =>
+            Tile(pos + new Vector2(dx, dy), 0) == '#'));
+        for (int i = 0; i < 9000; i++)
+        {
+            var pos = new Vector2(rng.Next(3, 93) + .5f, rng.Next(3, 93) + .5f);
+            if (Tile(pos, 0) != '.' || !reach[(int)pos.X, (int)pos.Y] || !NearRock(pos) || Crowded(pos, 0, 1.8f)) continue;
+            Grow("Ore", pos, 0, 1);
         }
         foreach (var e in Things) e.Full = e.Count;
     }

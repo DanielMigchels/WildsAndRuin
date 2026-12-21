@@ -85,20 +85,30 @@ The Blacksmith SHALL offer free Heavy strike training and personal recipes: swor
 
 ### Requirement: Cursed combat kit
 
-Upon conversion, the player's regular weapon and equipped moves SHALL be replaced by Cursed magic. The Cursed SHALL be able to burn trees and fly to the upper layer without an entrance. They SHALL remain attackable in flight and have one life.
+Upon conversion, the player's regular weapon and equipped moves SHALL be replaced by overwhelming Cursed magic. The Cursed SHALL burn trees, fly to the upper layer without an entrance, remain attackable in flight and heal from damage dealt. A fallen Cursed player SHALL respawn as a regular hero of their original team, and the book SHALL close to all players for the rest of the match.
 
 #### Scenario: Receive the magic kit
 - **WHEN** a player converts
-- **THEN** maximum health is `350 + 15 × Health skill level` and these playtest defaults apply
+- **THEN** maximum health is `1000 + 50 × Health skill level` and these playtest defaults apply
 - **AND** spell damage uses the regular Combat skill formula; shields do not scale with Combat
 
 | Input and move | Effect | Cooldown |
 |---|---|---:|
-| Space: Ember bolt | Aimed projectile, 30 base damage, 8-unit range | 0.9 s between attacks |
-| 1: Fireball | Projectile exploding in a 2-unit radius for 55 base damage | 7 s |
-| 2: Inferno | 3-unit-radius area within 8 units, lasting 5 s; 10 base damage/s to enemies; trees exposed for 3 s burn down | 16 s |
-| 3: Ashen ward | Absorbs up to 100 damage for 5 s | 18 s |
-| 4: Flight | Fly up to 4 s at 9 units/s, crossing terrain | 20 s |
+| Space: Ember bolt | Aimed projectile, 70 base damage, 11-unit range | 0.4 s between attacks |
+| 1: Fireball | Projectile exploding in a 2.5-unit radius for 180 base damage | 4 s |
+| 2: Inferno | 4-unit-radius area within 8 units, lasting 5 s; 60 base damage/s to enemies; trees exposed for 3 s burn down | 10 s |
+| 3: Ashen ward | Absorbs up to 400 damage for 6 s | 12 s |
+| 4: Flight | Fly up to 5 s at 9 units/s, crossing terrain | 12 s |
+
+#### Scenario: Cursed damage against structures
+- **GIVEN** a Cursed player hits a structure
+- **THEN** only 25% of the spell's damage applies, so Hall sieges keep their pace
+- **AND** hits on heroes and grunts heal the Cursed player for 30% of the damage dealt
+
+#### Scenario: A Cursed player falls
+- **WHEN** a Cursed player is killed
+- **THEN** they respawn after the normal delay as a regular hero of their original team, with their former weapon and moves restored
+- **AND** no player can convert again in this match
 
 #### Scenario: Flight ends over impassable terrain
 - **WHEN** flight expires above an obstacle

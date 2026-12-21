@@ -21,7 +21,7 @@ The service SHALL own the seed, world, factions, hero state, inventory, cooldown
 
 ### Requirement: Visibility-aware state
 
-The service SHALL provide each client only the information its faction and current game state permit. Regular players SHALL not receive hidden enemy locations outside shared team vision, except information explicitly revealed by a point of interest. Cursed players SHALL receive the all-player minimap information. A dead Cursed player's ghost SHALL not retain the Cursed global-visibility privilege.
+The service SHALL provide each client only the information its faction and current game state permit. Regular players SHALL not receive hidden enemy locations outside shared team vision, except information explicitly revealed by a point of interest. Cursed players SHALL receive the all-player minimap information. A fallen Cursed player SHALL lose that privilege on rejoining their team.
 
 #### Scenario: Ping from the Overlook
 - **WHEN** a surveying player marks a position on a selected layer
@@ -33,11 +33,11 @@ The service SHALL provide each client only the information its faction and curre
 - **WHEN** the service sends current match information to that player
 - **THEN** the hidden enemy's location is not disclosed
 
-#### Scenario: Apply Cursed and ghost visibility
-- **GIVEN** a living Cursed player or a ghosted former Cursed player
+#### Scenario: Apply Cursed visibility
+- **GIVEN** a living Cursed player who later falls and rejoins their team
 - **WHEN** the service sends that player's map information
 - **THEN** the living Cursed player receives the all-player minimap
-- **AND** the ghost does not receive that global visibility
+- **AND** after rejoining they receive only ordinary team vision
 
 ### Requirement: Browser multiplayer session
 
