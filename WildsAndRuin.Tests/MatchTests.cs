@@ -193,19 +193,42 @@ public class MatchTests
         Assert.True(host.Deaths > 0, "the bot should fight an intruder in its base");
     }
 
+    static Match StartBotMatch(int seed, int perTeam)
+    {
+        var game = new Match(1, seed);
+        var host = new Hero { Id = 1, Name = "Host", Ready = true };
+        game.Join(host);
+        for (int i = 0; i < perTeam; i++) Assert.Null(game.Configure(host, new("bot", N: 1)));
+        for (int i = 1; i < perTeam; i++) Assert.Null(game.Configure(host, new("bot", N: 0)));
+        Assert.Equal(2 * perTeam, game.Players.Count);
+        Assert.Null(game.Configure(host, new("start")));
+        return game;
+    }
+
+    [Fact]
+    public void FourAsideBotsRaiseRivalWarbandsAndBreakTheStalemate()
+    {
+        var game = StartBotMatch(135, 4);
+        bool clash = false;
+        for (int i = 0; i < 40 * 60 * Match.Hz && game.Phase == "play"; i++)
+        {
+            game.Tick();
+            if (!clash && game.Time % Match.Hz == 0)
+                clash = game.World.Things.OfType<Grunt>().Any(g => g.Warrior && g.Target is Grunt { Warrior: true } foe &&
+                    foe.Team != g.Team && g.Distance(foe) <= 1.5f);
+        }
+        Assert.True(clash, "the warbands never met in melee");
+        Assert.Equal("end", game.Phase);
+        Assert.Single(game.World.Halls, h => !h.Alive);
+    }
+
     [Theory]
     [InlineData(7)]
     [InlineData(135)]
     [InlineData(2024)]
     public void ElevenBotsAndAnIdleHostReachASiegeVictory(int seed)
     {
-        var game = new Match(1, seed);
-        var host = new Hero { Id = 1, Name = "Host", Ready = true };
-        game.Join(host);
-        for (int i = 0; i < 6; i++) Assert.Null(game.Configure(host, new("bot", N: 1)));
-        for (int i = 0; i < 5; i++) Assert.Null(game.Configure(host, new("bot", N: 0)));
-        Assert.Equal(12, game.Players.Count);
-        Assert.Null(game.Configure(host, new("start")));
+        var game = StartBotMatch(seed, 6);
         bool fired = false;
         for (int i = 0; i < 40 * 60 * Match.Hz && game.Phase != "end"; i++)
         {
@@ -779,6 +802,8 @@ public class MatchTests
         var credited = p.Deliveries;
         Assert.True(PlaceNearHall(game, p, "House"));
         var house = game.World.Things.Single(e => e.Kind == "House");
+        // Bare surroundings used to leave the grunt idling at home.
+        game.World.Things.RemoveAll(e => e.Kind is "Tree" or "Ore" && Vector2.Distance(e.Pos, house.Pos) < 32);
         Advance(game, 13 * Match.Hz);
         var grunt = game.World.Things.Single(e => e.Kind == "Grunt");
         Assert.Equal(0, grunt.Team);
@@ -805,6 +830,147 @@ public class MatchTests
         Assert.Single(game.World.Things, e => e.Kind == "Grunt" && e.Id != grunt.Id);
         Strike(game, enemy, house);
         Assert.DoesNotContain(game.World.Things, e => e.Kind == "Grunt");
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(200)]
+    public void GathererDeliversWhatFitsThenJoinsTheMarchWhenOnlyUnreachableOreRemains(int stock)
+    {
+        var game = Start();
+        var blue = game.Players[0];
+        game.Players[1].Layer = -1;
+        Stock(game, blue, stock, 0);
+        game.World.Things.RemoveAll(e => e.Kind is "Tree" or "Ore");
+        game.World.Maps[0] = [.. Enumerable.Repeat(new string('.', World.Size - 5) + "~~...", World.Size)];
+        var ore = game.World.Add(new("Ore", new(World.Size - 2, 22)));
+        var tree = game.World.Add(new("Tree", new(48, 8)));
+        game.World.Add(new("House", new(13, 8), 0, 0, 240));
+        game.Tick();
+        var worker = Assert.Single(game.World.Things.OfType<Grunt>());
+        Assert.Same(tree, worker.Target);
+        Advance(game, 60 * Match.Hz - 1);
+        Assert.Same(worker, Assert.Single(game.World.Things.OfType<Grunt>()));
+        Assert.True(worker.Warrior);
+        Assert.Equal("march", worker.Mode);
+        Assert.Equal(1, State(game, blue).GetProperty("warband").GetProperty("count").GetInt32());
+        Assert.Equal(1, ore.Count);
+        Assert.Equal(Math.Min(200, stock + 4), Banked(game, blue));
+        Assert.Equal(stock + 4, Banked(game, blue) + worker.Cargo.Sum());
+        var enemyHall = game.World.Halls[1];
+        Advance(game, 45 * Match.Hz);
+        Assert.True(enemyHall.Hp < enemyHall.Max);
+    }
+
+    [Fact]
+    public void ALoadedGathererWaitsForSpaceUntilTheBarracksWaveLeaves()
+    {
+        var game = Start();
+        Stock(game, game.Players[0], 200, 0);
+        game.World.Add(new("House", new(13, 8), 0, 0, 240));
+        game.World.Add(new("Barracks", new(8, 15), 0, 0, 500));
+        game.Tick();
+        var worker = Assert.Single(game.World.Things.OfType<Grunt>());
+        worker.Pos = new(11, 8);
+        worker.Cargo[0] = 12;
+        Advance(game, 60 * Match.Hz - game.Time - 1);
+        Assert.Equal("deliver", worker.Mode);
+        game.Tick();
+        Assert.Equal("march", worker.Mode);
+        Assert.Equal(12, worker.Cargo[0]);
+    }
+
+    static void RaiseBarracks(Match game, params Hero[] builders)
+    {
+        foreach (var p in builders)
+        {
+            Stock(game, p, 30, 0);
+            Assert.True(PlaceNearHall(game, p, "Farm"));
+        }
+        Advance(game, 11 * Match.Hz);
+        foreach (var p in builders)
+        {
+            Stock(game, p, 35, 10);
+            Assert.True(PlaceNearHall(game, p, "House"));
+            Stock(game, p, 120, 60, 20);
+            Assert.False(PlaceNearHall(game, p, "Barracks"));
+            Assert.Contains("finished House", State(game, p).GetProperty("notice").GetString());
+        }
+        Advance(game, 13 * Match.Hz);
+        foreach (var p in builders) Assert.True(PlaceNearHall(game, p, "Barracks"));
+        Advance(game, 26 * Match.Hz);
+    }
+
+    [Fact]
+    public void ABarracksTrainsWarriorsWhoMarchInWavesAndBreakTheEnemyHall()
+    {
+        var game = Start();
+        var (blue, yellow) = (game.Players[0], game.Players[1]);
+        game.Tick();
+        RaiseBarracks(game, blue);
+        var barracks = game.World.Things.Single(e => e.Kind == "Barracks");
+        Advance(game, barracks.ReadyAt + 30 * Match.Hz - game.Time - 1);
+        Assert.DoesNotContain(game.World.Things.OfType<Grunt>(), g => g.Warrior);
+        game.Tick();
+        var warrior = game.World.Things.OfType<Grunt>().Single(g => g.Warrior);
+        Assert.Equal(blue.Team, warrior.Team);
+        Assert.Equal("rally", warrior.Mode);
+        Assert.Equal(1, State(game, blue).GetProperty("warband").GetProperty("count").GetInt32());
+        Advance(game, 30 * Match.Hz);
+        Assert.Equal(2, State(game, blue).GetProperty("warband").GetProperty("count").GetInt32());
+        Strike(game, yellow, barracks);
+        yellow.Layer = -1;
+        Advance(game, 120 * Match.Hz - game.Time);
+        Assert.Equal("march", warrior.Mode);
+        Assert.Contains(State(game, blue).GetProperty("common").GetProperty("feed").EnumerateArray(),
+            line => line.GetString()!.StartsWith("Blue warband marches"));
+        var enemy = game.World.Halls[1];
+        for (int i = 0; i < 120 * Match.Hz && enemy.Hp == enemy.Max; i++) game.Tick();
+        Assert.True(enemy.Hp < enemy.Max, "the warband never reached the enemy Hall");
+        Assert.Equal(2, State(game, blue).GetProperty("warband").GetProperty("count").GetInt32());
+    }
+
+    [Fact]
+    public void WarbandCapIncludesEnlistedWorkersAndAllowsReplacements()
+    {
+        var game = Start();
+        var blue = game.Players[0];
+        game.Players[1].Layer = -1;
+        game.World.Things.RemoveAll(e => e.Kind is "Tree" or "Ore");
+        game.World.Maps[0] = [.. Enumerable.Repeat(new string('.', World.Size), World.Size)];
+        game.World.Halls[1].Hp = game.World.Halls[1].Max = 1_000_000;
+        for (int i = 0; i < 5; i++) game.World.Add(new("House", new(14, 5 + 5 * i), 0, 0, 240));
+        game.World.Add(new("Barracks", new(8, 15), 0, 0, 500));
+        Advance(game, 300 * Match.Hz);
+        var warriors = game.World.Things.OfType<Grunt>().Where(g => g.Warrior);
+        Assert.Equal(50, warriors.Count());
+        Assert.Equal(50, State(game, blue).GetProperty("warband").GetProperty("count").GetInt32());
+        var fallen = warriors.First(g => g.Max == 70);
+        fallen.Pos = new(45, 45);
+        Strike(game, game.Players[1], fallen);
+        Assert.Equal(49, warriors.Count());
+        Advance(game, 20 * Match.Hz);
+        Assert.Equal(50, warriors.Count());
+        Assert.DoesNotContain(fallen, warriors);
+    }
+
+    [Fact]
+    public void RivalWarbandsMeetAndFightBeforeReachingAHall()
+    {
+        var game = Start();
+        RaiseBarracks(game, game.Players[0], game.Players[1]);
+        foreach (var hero in game.Players) hero.Layer = -1;
+        var marched = new List<Grunt>();
+        for (int i = 0; i < 120 * Match.Hz && marched.Count == 0; i++)
+        {
+            game.Tick();
+            marched = [.. game.World.Things.OfType<Grunt>().Where(g => g.Warrior && g.Mode == "march")];
+        }
+        Assert.Contains(marched, g => g.Team == 0);
+        Assert.Contains(marched, g => g.Team == 1);
+        for (int i = 0; i < 60 * Match.Hz && marched.All(g => g.Hp == g.Max); i++) game.Tick();
+        Assert.Contains(marched, g => g.Hp < g.Max);
+        Assert.All(game.World.Halls, hall => Assert.Equal(hall.Max, hall.Hp));
     }
 
     [Fact]

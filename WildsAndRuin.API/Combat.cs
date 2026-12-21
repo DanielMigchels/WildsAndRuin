@@ -133,7 +133,7 @@ public sealed partial class Match
             Entity? closest = Players.Where(h => h.Alive && h.Team != e.Team && h.Distance(e) <= range)
                 .MinBy(h => h.Distance(e));
             if (closest == null && e.Kind == "Turret")
-                closest = World.Things.Where(g => g.Kind == "Grunt" && g.Team != e.Team && g.Distance(e) <= range)
+                closest = World.Things.Where(g => g is Grunt && g.Team != e.Team && g.Distance(e) <= range)
                     .MinBy(g => g.Distance(e));
             if (closest == null) continue;
             Hit(closest, e.Kind switch { "Demon" => 32, "Turret" => 14, _ => 21 }, null);

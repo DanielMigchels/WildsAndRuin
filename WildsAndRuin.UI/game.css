@@ -91,8 +91,8 @@ dialog::backdrop{background:#050f14a8}
 #hud>*{position:absolute;font-size:14px}
 #top,#belt,#prompt{left:50%;transform:translateX(-50%);text-align:center}
 #top{top:12px;min-width:320px}
-#guide{top:110px;left:12px;max-width:min(25vw,310px);line-height:1.45}
-.cursed #guide{top:12px}
+#hallInfo{top:12px;left:12px;display:grid;justify-items:start;gap:12px}
+#guide{max-width:min(25vw,310px);line-height:1.45}
 #guide:empty{display:none}
 #mapbox{right:12px;top:12px;padding:7px;text-align:center}
 #map{display:block;width:min(20vw,205px);height:auto;margin-bottom:5px}
@@ -102,9 +102,9 @@ dialog::backdrop{background:#050f14a8}
 #prompt{bottom:145px;max-width:65vw}
 #prompt:empty{display:none}
 #board,#result{width:min(90vw,550px)}
-#storage,#pack{left:12px;width:clamp(244px,25vw,310px);padding:11px}
-#pack{bottom:12px}
-#storage{top:12px}
+#storage,#pack{width:clamp(244px,25vw,310px);padding:11px}
+#pack{left:12px;bottom:12px}
+.warband{margin-top:6px;border-top:1px solid var(--line);padding-top:6px}
 .materials,.costs,.energy{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
 .mat{display:inline-flex;align-items:center;gap:3px;font:12px system-ui;color:var(--muted)}
 .mat b{color:var(--light)}
@@ -158,8 +158,8 @@ dialog[data-view=survey] .row{flex-wrap:wrap}
   dialog[data-view=build] .catalog{grid-template-columns:repeat(2,minmax(0,1fr))}
   #menu{left:7vw}#front{background:linear-gradient(90deg,#0b191de8,#0b191d75)}
   footer span+span,#connection,#log{display:none}
-  #guide{top:177px;max-width:35vw;font-size:12px}
-  #storage{top:80px}
+  #guide{max-width:35vw;font-size:12px}
+  #hallInfo{top:80px}
   #pack{bottom:145px}
   #top{left:10px;transform:none;min-width:0}
   #hud #tools button{font-size:11px;padding:5px}

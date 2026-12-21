@@ -14,7 +14,7 @@ public class Entity(string kind, Vector2 pos, int layer = 0, int team = -1, floa
     public float Angle;
     public bool Machine => Kind is "Ram" or "Catapult";
     public bool Structure => Kind is "Hall" or "Turret" or "Store" or "Wall" or "Stone wall" or "Gate" or "Workshop" or "Farm"
-        or "Lookout" or "Barricade" or "House" or "Ballista";
+        or "Lookout" or "Barricade" or "House" or "Ballista" or "Barracks";
     public int[] Cargo = [0, 0, 0, 0];
     public bool Alive => Hp > 0;
     public float Radius => Kind == "Hall" ? 1.9f : Structure ? 1 : .5f;
@@ -24,13 +24,16 @@ public class Entity(string kind, Vector2 pos, int layer = 0, int team = -1, floa
         Layer, Started, ReadyAt, Order, Work, Duration, Angle, food = Cargo[2], load = Cargo[0] + Cargo[1] + Cargo[3] };
 }
 
-public sealed class Grunt(Vector2 pos, int team, int house) : Entity("Grunt", pos, 0, team, 70)
+// Gatherers fetch resources for their house; warriors trained by a Barracks rally at home and march in waves.
+public sealed class Grunt(Vector2 pos, int team, int house, bool warrior = false)
+    : Entity(warrior ? "Warrior" : "Grunt", pos, 0, team, warrior ? 100 : 70)
 {
     public readonly int House = house;
-    public string Mode = "gather";
+    public bool Warrior => Kind == "Warrior";
+    public string Mode = warrior ? "rally" : "gather";
     public Entity? Target;
     public List<Vector2> Path = [];
-    public Vector2 PathGoal, Last = pos;
+    public Vector2 PathGoal, Last = pos, Home = pos;
     public int Replan, Wait;
     public readonly Dictionary<int, int> Skip = [];
 }

@@ -159,7 +159,7 @@ A team SHALL be able to build up to three ballistae (80 wood, 50 ore, 16 crystal
 
 ### Requirement: Houses and grunts
 
-A team SHALL be able to build up to five houses (35 wood, 10 ore, 12 seconds, 240 HP), each requiring a finished Farm. Each finished house SHALL keep one 70 HP grunt that gathers wood and ore within 30 units and delivers it to its Hall without crediting any player. A killed grunt drops its cargo as loot and respawns at its house after 20 seconds; a destroyed house disbands its grunt.
+A team SHALL be able to build up to five houses (35 wood, 10 ore, 12 seconds, 240 HP), each requiring a finished Farm. Each finished house SHALL keep one 70 HP grunt that gathers wood and ore it can reach on dry land, preferring nodes near its house and away from the enemy Hall, and delivers it to its Hall without crediting any player. A killed grunt drops its cargo as loot and respawns at its house after 20 seconds; a destroyed house disbands its grunt.
 
 #### Scenario: House needs a farm
 - **GIVEN** a team has no finished Farm
@@ -172,9 +172,61 @@ A team SHALL be able to build up to five houses (35 wood, 10 ore, 12 seconds, 24
 - **THEN** its cargo drops as loot, no reward is granted and a new grunt appears at the house after 20 seconds
 
 #### Scenario: A grunt supplies the Hall
-- **GIVEN** a finished house and resources in range
+- **GIVEN** a finished house and reachable resources
 - **WHEN** the grunt fills its 12-unit pack, favouring a two-to-one wood-to-ore stock
 - **THEN** it walks to the Hall and the shared bank grows without awarding skill points
+
+#### Scenario: A grunt walks further instead of idling
+- **GIVEN** no wood or ore remains within 30 units of a finished house
+- **WHEN** its grunt looks for work
+- **THEN** it travels to a farther reachable node and still delivers to the Hall
+
+### Requirement: Gatherers join the fight
+
+When no reachable wood or ore remains, a gatherer SHALL deliver what fits and join the warband. With a finished Barracks, a gatherer still blocked by full storage at march time SHALL also join. It keeps its health, cargo and house slot, counts toward the team cap and waits for a vacancy if the warband is full.
+
+#### Scenario: No more reachable resources
+- **GIVEN** a gatherer has cut the last reachable tree and the remaining ore is across water
+- **WHEN** it returns to the Hall
+- **THEN** it deposits what fits and joins the next march without spawning another gatherer
+
+#### Scenario: Storage remains full
+- **GIVEN** a team has a finished Barracks and a gatherer waiting to unload
+- **WHEN** the next march starts and the Hall still has no room
+- **THEN** the gatherer marches with its load, which remains lootable on death
+
+### Requirement: Barracks and warbands
+
+A team SHALL be able to build one Barracks (120 wood, 60 ore, 20 crystal, 25 seconds, 500 HP), which requires a finished House. With a finished Barracks and a standing Hall, each finished House SHALL train a free 100 HP warrior every 30 seconds, up to 50 living fighters per team with no lifetime limit. Destroying the Barracks stops training but keeps living warriors. The HUD SHALL show the warband size, its cap and the time until the next march.
+
+#### Scenario: Barracks needs a house
+- **GIVEN** a team has no finished House
+- **WHEN** a player tries to build a Barracks
+- **THEN** construction is rejected without spending materials and the missing House is shown
+
+#### Scenario: Houses train warriors
+- **GIVEN** a team with a finished Barracks and a finished house
+- **WHEN** 30 seconds pass after the later building finishes
+- **THEN** a warrior rallies beside the house and the HUD counts it in the warband
+
+#### Scenario: Replenish a full warband
+- **GIVEN** the team has reached 50 living fighters
+- **WHEN** a fighter dies
+- **THEN** the team can fill the vacant slot without exceeding 50 fighters
+
+### Requirement: Warband marches
+
+Warriors SHALL rally beside their house and fight enemies within 6 units that come within 10 units of it. Every 60 seconds, all rallying warriors SHALL march on the enemy Hall together and the feed announces it. Marching warriors fight enemy heroes, grunts and machines within 6 units and break enemy structures in their way, but attack only the Hall within 8 units of it. Warriors deal 12 damage per second, pass allied gates and never swim.
+
+#### Scenario: A warband marches on the enemy Hall
+- **GIVEN** a team with a rallying warrior
+- **WHEN** the next 60-second march begins
+- **THEN** the warrior leaves for the enemy Hall with its warband, the feed announces the march and an undefended Hall loses health
+
+#### Scenario: Rival warbands clash
+- **GIVEN** both teams have rallying warriors
+- **WHEN** both warbands march at the same time
+- **THEN** they fight each other in the field before either reaches a Hall
 
 ### Requirement: Swimming
 

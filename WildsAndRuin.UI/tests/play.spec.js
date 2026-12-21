@@ -145,6 +145,7 @@ test('practice: gather, deposit, build and inspect the atlas', async ({page}) =>
   await expect(page.locator('[data-n="House"]')).toBeDisabled();
   await expect(page.locator('[data-n="House"]')).toContainText('Requires a finished Farm');
   await expect(page.locator('[data-n="Ballista"]')).toContainText('Requires a finished Workshop');
+  await expect(page.locator('[data-n="Barracks"]')).toContainText('Requires a finished House');
   await page.locator('[data-n="Wall"]').click();
   await page.mouse.dblclick(530, 520);
   await expect(page.locator('#storage')).toContainText('0/200');

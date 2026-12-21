@@ -325,6 +325,7 @@ public sealed partial class Match(int id, int seed, int tutorial = 0)
             notice = Time < p.NoticeUntil ? p.Notice : "", bank = p.Team == 2 ? null : bank, capacity = Capacity(p.Home),
             built = World.Things.Where(e => e.Team == p.Home && e.Structure && e.Alive && e.ReadyAt <= Time)
                 .GroupBy(e => e.Kind).ToDictionary(g => g.Key, g => g.Count()),
+            warband = p.Team == 2 ? null : new { count = warbands[p.Home].Count, cap = WarbandCap, wave = NextWave },
             halls = World.Halls.Select(e => e.Public()),
             map = terrain ? World.Maps[p.Layer] : null,
             sites = World.Landmarks.Where(e => (e.Layer == p.Layer || p.Watching) && e.Count > 0 &&

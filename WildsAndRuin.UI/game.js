@@ -553,7 +553,14 @@ function hud() {
   $('pack').hidden = $('storage').hidden = cursed;
   if (!cursed) {
     $('pack').innerHTML = inventory('Backpack',state.cargo,state.packSize);
-    $('storage').innerHTML = inventory('Town Hall',state.bank,state.capacity);
+    const army = state.warband;
+    let storage = inventory('Town Hall',state.bank,state.capacity);
+    if (army && (army.count || state.built.Barracks)) {
+      const status = !state.capacity ? 'Hall lost' : !state.built.Barracks ? 'no Barracks' :
+        !state.built.House ? 'no House' : army.count >= army.cap ? 'full' : 'training';
+      storage += `<div class="row warband"><small>Warband ${army.count}/${army.cap} · ${status}</small><small>Marches in ${seconds(army.wave)}s</small></div>`;
+    }
+    $('storage').innerHTML = storage;
   }
   updateCatalog();
   $('tools').querySelector('[data-action=build]').hidden = cursed;
@@ -634,9 +641,17 @@ function drawLabels() {
   const sites = new Set(state.sites.map(e=>e.id));
   for (const e of [...state.things,...state.heroes]) {
     if (e.layer != null && e.layer !== state.layer || e.kind && !sites.has(e.id) && !e.max || !e.kind && !e.hp) continue;
-    const machine = e.kind === 'Ram' || e.kind === 'Catapult';
-    let [x,y] = scene.project(e.x,e.y,e.kind === 'Hall' ? 5 : e.mounted || e.flying ? 3.4 : 2.3);
+    const machine = e.kind === 'Ram' || e.kind === 'Catapult', minion = e.kind === 'Grunt' || e.kind === 'Warrior';
+    let [x,y] = scene.project(e.x,e.y,e.kind === 'Hall' ? 5 : minion ? 1.5 : e.mounted || e.flying ? 3.4 : 2.3);
     if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+    // Warbands get crowded: grunts only show a small health bar once they are hurt.
+    if (minion) {
+      if (e.hp < e.max) {
+        ctx.fillStyle = '#142225'; ctx.fillRect(x-13,y,26,4);
+        ctx.fillStyle = teamColor[e.team] || '#e18555'; ctx.fillRect(x-12,y+1,24*e.hp/e.max,2);
+      }
+      continue;
+    }
     if (machine && e.rider) y -= 38;
     const label = e.name || e.order || (machine ? `${e.kind} ${Math.ceil(e.hp)}/${e.max}` : e.kind);
     ctx.strokeStyle = '#132120'; ctx.strokeText(label,x,y);

@@ -55,8 +55,9 @@ const details = {
   Farm:'Harvest up to 12 food · grows 3 every 15s', Turret:'Archer tower · 14 damage/s',
   Workshop:'Craft siege machines here', Ram:'120 damage every 2s · melee',
   Catapult:'150 damage every 5s · stop to fire at range 5–14',
-  House:'Home for a grunt that fetches wood and ore · replaced 20s after it falls',
+  House:'Grunt gathers wood and ore across the map · joins the warband when none is reachable',
   Ballista:'Shoots enemy siege machines · range 17 · 70 vs catapults, 35 vs rams',
+  Barracks:'Each House trains a warrior every 30s · up to 50 fighters march on the enemy Hall each minute',
   Sword:'24 damage · 0.55s swing', Bow:'22 damage · 8 range', 'Long axe':'48 damage · 1.15s swing'
 };
 export function recipeCards(recipes, stock, action, built = {}) {

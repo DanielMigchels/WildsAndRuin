@@ -53,6 +53,20 @@ Bots SHALL divide gathering, defense and assault duties, collect wood and ore, b
 - **WHEN** each simulation runs for up to 40 minutes
 - **THEN** a siege machine participates, a Hall takes damage and the match reaches a victory, not merely a kill threshold
 
+### Requirement: Bot warbands
+
+Once their siege starts, the enemy builds a Barracks, or a base has 150 wood and 70 ore after ten minutes, bots SHALL build a Farm, houses and a Barracks and fetch its crystal. Bots SHALL leave room for the Barracks, walk to a free building spot when none is within reach, and keep a route from their Hall to the enemy Hall.
+
+#### Scenario: Bots raise a warband without sealing their base
+- **GIVEN** a bot team whose storage is full after ten minutes
+- **WHEN** its bots fortify the base
+- **THEN** they build a Farm, houses and a Barracks while a walkable route from their Hall to the enemy Hall remains
+
+#### Scenario: Break the 4v4 stalemate
+- **GIVEN** an idle host and seven bots split evenly on seed 135
+- **WHEN** the match runs for up to 40 minutes
+- **THEN** rival warbands meet in melee and one team destroys the opposing Hall
+
 ### Requirement: Match lifecycle
 
 A match SHALL progress from lobby readiness to world creation, play and exactly one server-determined result. Each player SHALL start with a fresh build, all skills at 0 and 20 points. Players MAY pre-allocate in the lobby; unspent points carry into play and can be spent at any time.

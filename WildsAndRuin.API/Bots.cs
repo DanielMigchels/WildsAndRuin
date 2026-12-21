@@ -8,10 +8,12 @@ public sealed class BotMind
     public Vector2 PathGoal, Last;
     public Entity? Target;
     public string Mode = "idle";
-    public int Role, Replan, Nudge, NextBuild, Spent;
+    public int Role, Replan, Nudge, NextBuild, Spent, PlanUntil;
     public bool Solo;
     public bool Raider => Solo || Role == 1 || Role >= 3;
     public float Side = 1;
+    public Vector2 Spot;
+    public string? Plan;
 }
 
 // Grid search over one layer. Buildings and cave mouths are avoided; the goal itself may be blocked.
@@ -180,7 +182,7 @@ public sealed partial class Match
             (Phase == "hunt" || h.Distance(p) <= sight)).MinBy(h => h.Distance(p));
         if (hero != null && (Phase == "hunt" || hero.Distance(p) <= 7)) return hero;
         var building = World.Things.Where(e => e.Layer == p.Layer && e.Team is 0 or 1 && e.Team != p.Team && e.Alive &&
-            (e.Structure && e.Kind != "Hall" || e.Machine || e.Kind == "Grunt") && e.Distance(p) < (m.Raider ? 9 : 5)).MinBy(e => e.Distance(p));
+            (e.Structure && e.Kind != "Hall" || e.Machine || e is Grunt) && e.Distance(p) < (m.Raider ? 9 : 5)).MinBy(e => e.Distance(p));
         return hero ?? building;
     }
 
@@ -223,6 +225,16 @@ public sealed partial class Match
                 break;
             case "guard":
                 if (hall.Distance(p) > 6) GoTo(p, m, hall.Pos, 4);
+                else if (Army(p.Home)) Fortify(p, m, hall);
+                break;
+            case "build" when m.Plan != null:
+                if (Vector2.Distance(p.Pos, m.Spot) > 4.5f) GoTo(p, m, m.Spot, 4);
+                else
+                {
+                    if (KeepsRoadOpen(p.Home, m.Spot)) Build(p, new("place", m.Plan, X: m.Spot.X, Y: m.Spot.Y));
+                    m.Plan = null;
+                    m.Mode = "idle";
+                }
                 break;
             case "rest":
                 if (hall.Distance(p) > 4.5f) GoTo(p, m, hall.Pos, 3.5f);
@@ -298,6 +310,8 @@ public sealed partial class Match
             return;
         }
         if (p.Layer != 0) { m.Mode = "idle"; return; }
+        if (m.Plan != null && m.PlanUntil > Time && hall.Alive && (foe == null || foe.Distance(p) > 4)) { m.Mode = "build"; return; }
+        m.Plan = null;
         var workshop = World.Things.Where(e => e.Team == p.Team && e.Kind == "Workshop")
             .MinBy(e => (e.Order != null ? 1 : 0) + (e.ReadyAt > Time ? 2 : 0));
         var machine = World.Things.Where(e => e.Team == p.Team && e.Machine && e.Rider == 0).MinBy(e => e.Distance(p));
@@ -374,17 +388,94 @@ public sealed partial class Match
         m.NextBuild = Time + 3 * Hz;
         var bank = banks[p.Home];
         var ballista = Buildings["Ballista"];
+        var barracks = Buildings["Barracks"];
+        var army = Army(p.Home);
         var kind = Count(p.Team, "Workshop") == 0 ? "Workshop" :
             StoreCount(p.Home) < 2 && bank.Sum() > Capacity(p.Home) * .7f ? "Store" :
             Count(1 - p.Home, "Catapult") > 0 && Count(p.Home, "Ballista") == 0 && bank[0] >= ballista.Wood &&
                 bank[1] >= ballista.Ore && bank[3] >= ballista.Crystal ? "Ballista" :
+            army && Built(p.Home, "House") > 0 && Count(p.Home, "Barracks") == 0 && bank[0] >= barracks.Wood &&
+                bank[1] >= barracks.Ore && bank[3] >= barracks.Crystal ? "Barracks" :
+            army && Count(p.Home, "Farm") == 0 && bank[0] >= 40 ? "Farm" :
+            army && Built(p.Home, "Farm") > 0 && Count(p.Home, "House") < Buildings["House"].Limit && bank[0] >= 45 && bank[1] >= 15 ? "House" :
             Count(p.Home, "Ram") > 0 && Count(p.Home, "Workshop") < Machines["Catapult"].NeedCount &&
                 bank[0] >= 60 && bank[1] >= 30 ? "Workshop" :
             bank[0] >= 95 && bank[1] >= 40 && Count(p.Home, "Turret") < 2 ? "Turret" : null;
-        if (kind == null) return;
-        var around = MathF.Atan2(p.Pos.Y - hall.Pos.Y, p.Pos.X - hall.Pos.X) + (Hash(Time, p.Id) - .5f) * 1.8f;
-        var pos = hall.Pos + new Vector2(MathF.Cos(around), MathF.Sin(around)) * 5.4f;
-        Build(p, new("place", kind, X: pos.X, Y: pos.Y));
+        if (kind == null || Players.Any(h => h.Team == p.Team && h.Alive && h.Mind is { } builder &&
+            builder.Plan == kind && builder.PlanUntil > Time)) return;
+        // Keep walking room between buildings so a growing base never seals its own Hall in; walk to a free spot if needed.
+        var mine = World.Things.Where(e => e.Team == p.Home && e.Structure && e.Kind != "Hall").Select(e => e.Pos).ToList();
+        // Leave a little extra space between ordinary buildings for the single Barracks in a crowded base.
+        var spacing = kind == "Barracks" ? 4f : 4.6f;
+        var spread = Hash(Time, p.Id) * MathF.Tau;
+        var spots = new List<Vector2>();
+        foreach (var ring in new[] { 5.4f, 8.6f, 11.8f, 15f })
+            for (int k = 0; k < 12; k++)
+            {
+                var angle = spread + (k + ring) * MathF.Tau / 12;
+                var pos = hall.Pos + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * ring;
+                if (World.Tile(pos, 0) == '.' && mine.All(other => Vector2.Distance(other, pos) >= spacing)) spots.Add(pos);
+            }
+        var checks = 0;
+        foreach (var pos in spots.OrderBy(s => Vector2.Distance(s, p.Pos)))
+        {
+            if (World.Things.Any(e => e.Layer == 0 && Vector2.Distance(e.Pos, pos) < (e.Kind == "Hall" ? 4.5f : e.Radius + 1.1f))) continue;
+            if (++checks > 6) break;
+            if (!KeepsRoadOpen(p.Home, pos)) continue;
+            if (Vector2.Distance(pos, p.Pos) <= 5.8f) Build(p, new("place", kind, X: pos.X, Y: pos.Y));
+            else
+            {
+                m.Plan = kind;
+                m.Spot = pos;
+                m.PlanUntil = Time + 25 * Hz;
+                m.Mode = "build";
+            }
+            return;
+        }
+    }
+
+    // Narrow passes are common, so a bot never places a building that would cut its Hall off from the enemy.
+    bool KeepsRoadOpen(int team, Vector2 spot)
+    {
+        const int N = World.Size;
+        var solid = new bool[N * N];
+        void Mark(Vector2 pos, float reach)
+        {
+            for (int cy = Math.Max(0, (int)(pos.Y - reach)); cy <= Math.Min(N - 1, (int)(pos.Y + reach)); cy++)
+                for (int cx = Math.Max(0, (int)(pos.X - reach)); cx <= Math.Min(N - 1, (int)(pos.X + reach)); cx++)
+                    if (Vector2.DistanceSquared(new(cx + .5f, cy + .5f), pos) < reach * reach) solid[cy * N + cx] = true;
+        }
+        bool Connected()
+        {
+            var seen = new bool[N * N];
+            var queue = new Queue<int>();
+            var home = World.Halls[team].Pos;
+            var goal = World.Halls[1 - team].Pos;
+            for (int cy = (int)home.Y - 4; cy <= (int)home.Y + 4; cy++)
+                for (int cx = (int)home.X - 4; cx <= (int)home.X + 4; cx++)
+                    if (cx >= 0 && cy >= 0 && cx < N && cy < N && !solid[cy * N + cx] && World.Maps[0][cy][cx] == '.')
+                    {
+                        seen[cy * N + cx] = true;
+                        queue.Enqueue(cy * N + cx);
+                    }
+            while (queue.TryDequeue(out var at))
+            {
+                int x = at % N, y = at / N;
+                if (Vector2.Distance(new(x + .5f, y + .5f), goal) < 4.5f) return true;
+                foreach (var (dx, dy) in Around.Take(4))
+                {
+                    int nx = x + dx, ny = y + dy;
+                    if (nx < 0 || ny < 0 || nx >= N || ny >= N || seen[ny * N + nx] || solid[ny * N + nx] || World.Maps[0][ny][nx] != '.') continue;
+                    seen[ny * N + nx] = true;
+                    queue.Enqueue(ny * N + nx);
+                }
+            }
+            return false;
+        }
+        foreach (var e in World.Things)
+            if (e.Solid && e.Layer == 0 && e.Team == team && e.Kind is not ("Hall" or "Gate")) Mark(e.Pos, e.Radius + .6f);
+        Mark(spot, 1.6f);
+        return Connected();
     }
 
     int Count(int team, string kind) => World.Things.Count(e => e.Team == team && e.Kind == kind && e.Alive);
@@ -403,7 +494,17 @@ public sealed partial class Match
         if (Count(team, "Ram") > 0 && Count(team, "Catapult") == 0 && !World.Things.Any(e => e.Team == team && e.Order == "Catapult"))
             need += Machines["Catapult"].Crystal;
         if (Count(1 - team, "Catapult") > 0 && Count(team, "Ballista") == 0) need += Buildings["Ballista"].Crystal;
+        if (Army(team) && Built(team, "House") > 0 && Count(team, "Barracks") == 0) need += Buildings["Barracks"].Crystal;
         return need - banks[team][3];
+    }
+
+    // Bots raise a warband once their siege is under way, the enemy trains warriors, or a rich base idles in the late game.
+    readonly bool[] raising = new bool[2];
+    bool Army(int team)
+    {
+        if (!raising[team] && (Count(team, "Ram") > 0 || Count(1 - team, "Barracks") > 0 ||
+            Time >= 10 * 60 * Hz && banks[team][0] >= 150 && banks[team][1] >= 70)) raising[team] = true;
+        return raising[team];
     }
 
     static float Hash(int a, int b) => (uint)(a * 73856093 ^ b * 19349663) % 1000 / 1000f;

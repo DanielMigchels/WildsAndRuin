@@ -86,10 +86,30 @@ function model(kind, team = -1, weapon = 'Sword') {
       cube(stone, -.65, 1.75, -.35, .3, .9, .3);
       cube(flag, .88, 1.3, .8, .26, .5, .05);
       break;
-    case 'Grunt':
+    case 'Barracks':
+      cube(timber, 0, .08, 0, 2.7, .16, 1.9);
+      cube('#a7754a', 0, .75, 0, 2.5, 1.5, 1.7);
+      for (const s of [-1, 1]) cube(roof, 0, 1.75, s * .5, 1.15, .18, 2.75, s * .55, PI / 2);
+      cube('#40261f', 0, .55, .86, .7, 1.1, .06);
+      for (const x of [-.85, .85]) {
+        cube('#cfdade', x, 1, .9, .08, .75, .05, x > 0 ? .6 : -.6);
+        cube('#cfdade', x, 1, .9, .08, .75, .05, x > 0 ? -.6 : .6);
+        gem(flag, x, .95, .93, .24, .3, .05);
+      }
+      banner(1.15, 1.5, -.6);
+      break;
+    case 'Grunt': case 'Warrior':
       for (const s of [-1, 1]) cube('#432c22', s * .12, .14, 0, .16, .28, .18);
       cube(flag, 0, .45, 0, .42, .45, .32);
       gem('#d9b98e', 0, .86, 0, .27, .26, .25);
+      if (kind === 'Warrior') {
+        cone('#8d969b', 0, 1.04, 0, .25, .26, 6);
+        cube('#cfdade', .32, .78, .12, .07, .7, .07, -.35);
+        cube('#6c4a2d', .26, .48, .1, .2, .05, .07, -.35);
+        gem(flag, -.27, .5, .1, .08, .32, .28);
+        gem('#e8d9a8', -.31, .5, .1, .03, .1, .1);
+        break;
+      }
       cone('#c9a46a', 0, 1.06, 0, .22, .22, 6);
       cube(timber, .3, .55, .1, .07, .75, .07, -.25);
       cube('#cfdade', .38, .92, .1, .26, .1, .07, -.25);
@@ -445,7 +465,7 @@ export function createScene(canvas) {
       if (!obj) {
         obj = new T.Group();
         const scale = kind === 'Demon' || kind === 'Den' ? 1.55 : kind === 'Tree' ? .6 + Math.abs(e.id % 5) / 10 :
-          kind === 'Cave' || kind === 'Exit' ? 1.6 : ['Store','Forge','Blacksmith','Workshop'].includes(kind) ? .65 : 1;
+          kind === 'Cave' || kind === 'Exit' ? 1.6 : kind === 'Barracks' ? .75 : ['Store','Forge','Blacksmith','Workshop'].includes(kind) ? .65 : 1;
         const body = place(obj, kind, e.team, 0, e.mounted ? .92 : 0, 0, scale, e.weapon ?? (e.load > 0 ? 'load' : undefined));
         if (e.mounted) place(obj, 'Horse', e.team, 0, 0, 0);
         const shade = shadow.clone(); shade.position.y = .024; shade.scale.multiplyScalar(scale);
@@ -458,8 +478,9 @@ export function createScene(canvas) {
       }
       const info = obj.userData;
       if (e.kind) {
-        if (e.kind !== 'Grunt') obj.position.set(e.x,0,e.y);
-        if (e.kind === 'Grunt') obj.rotation.y = PI / 2 - e.angle;
+        const walker = e.kind === 'Grunt' || e.kind === 'Warrior';
+        if (!walker) obj.position.set(e.x,0,e.y);
+        if (walker) obj.rotation.y = PI / 2 - e.angle;
         else if (e.kind !== 'Tree') obj.rotation.y = -e.angle;
         if (e.rider) {
           const operator = data.heroes.find(h=>h.id===e.rider);
@@ -509,7 +530,7 @@ export function createScene(canvas) {
     const dt = Math.min(.1, time - last); last = time;
     for (const obj of pieces.values()) {
       const {entity:e, body} = obj.userData;
-      if (e.kind === 'Grunt') {
+      if (e.kind === 'Grunt' || e.kind === 'Warrior') {
         const target = new T.Vector3(e.x, 0, e.y), walking = target.distanceTo(obj.position) > .02;
         obj.position.lerp(target, target.distanceTo(obj.position) > 3 ? 1 : 1 - Math.exp(-12 * dt));
         body.position.y = walking ? .07 * Math.abs(Math.sin(time * 12 + e.id)) : 0;
