@@ -16,12 +16,15 @@ Everyone starts with every skill at 0 and 20 points to spend in the lobby. Unspe
 
 ## Play over the internet
 
-Run one instance on a host reachable by your friends. The loopback URL above is local to your machine. For example, build the container from the repository root and run it behind a reverse proxy on the same host:
+Run one instance on a host reachable by your friends. The loopback URL above is local to your machine. To run the published image behind a reverse proxy on the same host:
 
 ```powershell
-docker build -f .docker\Dockerfile -t wilds-and-ruin .
-docker run --rm -p 127.0.0.1:8080:8080 wilds-and-ruin
+docker run --rm --pull always -p 127.0.0.1:8080:8080 danielmigchels/wildsandruin:latest
 ```
+
+The **Publish to Docker Hub** GitHub Actions workflow runs on pushes to `main` or manually from `main`. It publishes `danielmigchels/wildsandruin` with both `latest` and the full commit SHA as tags. Set the repository secrets `DOCKER_USERNAME` and `DOCKER_PASSWORD` to the Docker Hub username and a Docker Hub access token with write permission.
+
+To build locally instead, run `docker build -f WildsAndRuin.Docker\Dockerfile -t wilds-and-ruin .` from the repository root and use `wilds-and-ruin` without `--pull always` in the command above.
 
 Forward HTTPS to `http://127.0.0.1:8080`, preserving the original `Host` and allowing WebSocket upgrades at `/play`. Share the **HTTPS site URL**, not the loopback address. `/health` is the readiness endpoint. Alternatively, `dotnet publish .\WildsAndRuin.API -c Release` produces a self-contained **site** including the SPA; running it requires the .NET 10 ASP.NET Core runtime.
 
