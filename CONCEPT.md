@@ -4,6 +4,8 @@
 
 An accessible online multiplayer game with 20–40 minute rounds, combining MOBA and RTS elements in a medieval fantasy setting.
 
+The game is intended to be played with friends over the internet, ideally in a web browser across operating systems. A 3D world viewed from an overhead camera is the preferred direction.
+
 The game should feel satisfying to play, with colorful visuals, expressive animations and particle effects, satisfying sound effects, and music that responds to what is happening on screen.
 
 The world should feel like untamed nature. Buildings should look like structures built from wood and other natural materials.
@@ -242,3 +244,5 @@ An accessibility mode should show small contextual pop-ups explaining what to do
 ## Technical direction
 
 Game state should be managed by the backend, including player inventories. Keep as little game state on the client as possible, and have the backend check for cheating.
+
+Use a C#/.NET multiplayer server for internet play, with a browser-based client if practical. The server should own authoritative match state; the client handles rendering and input. ASP.NET Core with WebSockets or SignalR is a possible starting point for communication. Hosting and deployment remain to be decided.
