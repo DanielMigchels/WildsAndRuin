@@ -791,6 +791,24 @@ public class MatchTests
     }
 
     [Fact]
+    public void OneFarmSupportsMoreThanFiveHousesAndTheirGatherers()
+    {
+        var game = Start();
+        var p = game.Players[0];
+        Stock(game, p, 30, 0);
+        Assert.True(PlaceNearHall(game, p, "Farm"));
+        Advance(game, 10 * Match.Hz);
+        for (int i = 0; i < 6; i++)
+        {
+            Stock(game, p, 35, 10);
+            Assert.True(PlaceNearHall(game, p, "House"));
+        }
+        Assert.Equal(0, Banked(game, p));
+        Advance(game, 12 * Match.Hz);
+        Assert.Equal(6, game.World.Things.OfType<Grunt>().Count(g => g.Team == p.Team && !g.Warrior));
+    }
+
+    [Fact]
     public void AHouseKeepsAGruntFetchingResourcesWhoRespawnsAfterBeingLooted()
     {
         var game = Start();

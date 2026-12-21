@@ -159,12 +159,17 @@ A team SHALL be able to build up to three ballistae (80 wood, 50 ore, 16 crystal
 
 ### Requirement: Houses and grunts
 
-A team SHALL be able to build up to five houses (35 wood, 10 ore, 12 seconds, 240 HP), each requiring a finished Farm. Each finished house SHALL keep one 70 HP grunt that gathers wood and ore it can reach on dry land, preferring nodes near its house and away from the enemy Hall, and delivers it to its Hall without crediting any player. A killed grunt drops its cargo as loot and respawns at its house after 20 seconds; a destroyed house disbands its grunt.
+A team with a finished Farm SHALL be able to build houses (35 wood, 10 ore, 12 seconds, 240 HP each) without a team limit. Each finished house SHALL keep one 70 HP grunt that gathers wood and ore it can reach on dry land, preferring nodes near its house and away from the enemy Hall, and delivers it to its Hall without crediting any player. A killed grunt drops its cargo as loot and respawns at its house after 20 seconds; a destroyed house disbands its grunt.
 
 #### Scenario: House needs a farm
 - **GIVEN** a team has no finished Farm
 - **WHEN** a player tries to build a House
 - **THEN** construction is rejected without spending materials
+
+#### Scenario: Expand beyond five houses
+- **GIVEN** a team with one finished Farm, five houses and enough materials
+- **WHEN** a player places another House on clear ground within reach
+- **THEN** the team spends 35 wood and 10 ore and the sixth House gains its own gatherer on completion
 
 #### Scenario: A grunt is killed and replaced
 - **GIVEN** a grunt carrying wood

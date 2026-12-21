@@ -17,7 +17,7 @@ public sealed partial class Match
         ["Store"] = new(25, 0, 220, 8), ["Lookout"] = new(20, 5, 200, 10),
         ["Farm"] = new(30, 0, 180, 10), ["Turret"] = new(35, 10, 280, 15, 4),
         ["Workshop"] = new(40, 20, 350, 15),
-        ["House"] = new(35, 10, 240, 12, 5, Needs: "Farm"),
+        ["House"] = new(35, 10, 240, 12, Needs: "Farm"),
         ["Ballista"] = new(80, 50, 420, 20, 3, 16, "Workshop"),
         ["Barracks"] = new(120, 60, 500, 25, 1, 20, "House")
     };

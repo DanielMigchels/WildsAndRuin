@@ -88,6 +88,7 @@ public sealed class Pathing(World world)
 
 public sealed partial class Match
 {
+    const int BotHouseTarget = 5;
     static readonly int[] SkillOrder = [0, 4, 2, 0, 4, 2, 6];
     Pathing? pathing;
     readonly List<(Vector2 pos, float radius)>[] obstacles = [[], []];
@@ -397,7 +398,7 @@ public sealed partial class Match
             army && Built(p.Home, "House") > 0 && Count(p.Home, "Barracks") == 0 && bank[0] >= barracks.Wood &&
                 bank[1] >= barracks.Ore && bank[3] >= barracks.Crystal ? "Barracks" :
             army && Count(p.Home, "Farm") == 0 && bank[0] >= 40 ? "Farm" :
-            army && Built(p.Home, "Farm") > 0 && Count(p.Home, "House") < Buildings["House"].Limit && bank[0] >= 45 && bank[1] >= 15 ? "House" :
+            army && Built(p.Home, "Farm") > 0 && Count(p.Home, "House") < BotHouseTarget && bank[0] >= 45 && bank[1] >= 15 ? "House" :
             Count(p.Home, "Ram") > 0 && Count(p.Home, "Workshop") < Machines["Catapult"].NeedCount &&
                 bank[0] >= 60 && bank[1] >= 30 ? "Workshop" :
             bank[0] >= 95 && bank[1] >= 40 && Count(p.Home, "Turret") < 2 ? "Turret" : null;
