@@ -48,7 +48,7 @@ function model(kind, team = -1, weapon = 'Sword') {
       for (let i = 0; i < 3; i++) cone((kind === 'Tree' ? ['#245543','#40814c','#76a74e'] :
         ['#173e3f','#24594d','#447b58'])[i], 0, 1.15 + i * .59, 0, 1 - .18 * i, 1.65, 7);
       break;
-    case 'Hall': case 'Store': case 'Blacksmith': case 'Forge':
+    case 'Hall': case 'Store': case 'Blacksmith': case 'Forge': case 'Workshop':
       cube(timber, 0, .85, 0, 2.8, 1.7, 2.3);
       cube('#bb8956', 0, 1, 0, 2.87, 1.32, 2.35);
       for (const x of [-1.3, -.5, .5, 1.3]) cube('#69412e', x, .88, 1.19, .14, 1.78, .14);
@@ -59,10 +59,52 @@ function model(kind, team = -1, weapon = 'Sword') {
       cube('#40261f', 0, .59, 1.21, .8, 1.2, .1);
       cube(stone, .85, 2.22, -.6, .4, 1.6, .45);
       if (kind === 'Hall') { tower(-1.55, -.55, 2.8); tower(1.55, -.55, 2.8); }
+      if (kind === 'Workshop') {
+        for (const x of [-1.1,1.1]) gem('#4a3120',x,.54,1.35,.62,.62,.14);
+        cube('#e4ad52',0,1.55,1.28,1.25,.2,.16);
+      }
       banner(0, 3.08, 0);
       break;
-    case 'Turret': case 'Watchtower': case 'Overlook':
+    case 'Lookout': case 'Turret': case 'Watchtower': case 'Overlook':
       tower(0, 0, 2.4); banner(0, 4, 0); break;
+    case 'Ram': case 'Catapult':
+      cube(timber,0,.42,0,1.35,.28,2.15);
+      for (const x of [-.73,.73]) for (const z of [-.75,.75]) {
+        gem('#392d29',x,.38,z,.19,.42,.42);
+        gem('#cc985e',x*1.16,.38,z,.08,.15,.15);
+      }
+      for (const x of [-.57,.57]) cube(timber,x,1,0,.17,1.32,.21);
+      if (kind === 'Ram') {
+        cube('#cc8d4d',0,1,.1,.44,.46,2.65);
+        cube('#ced8dd',0,1,1.48,.54,.55,.35);
+        cube(flag,0,1.68,0,1.47,.16,1.86);
+      } else {
+        cube(flag,0,1.47,0,1.35,.2,.26);
+        cube(timber,0,1.45,0,.2,2.3,.22,-.43);
+        gem('#504844',.51,2.5,0,.41,.39,.4);
+      }
+      break;
+    case 'Farm':
+      cube('#693e27',0,.08,0,2,.16,2);
+      for (const x of [-.7,0,.7]) for (const z of [-.72,-.24,.24,.72]) {
+        cube('#76a849',x,.36,z,.09,.65,.09);
+        gem('#eabb4d',x,.7,z,.18,.29,.16);
+      }
+      banner(-.9,1,-.9);
+      break;
+    case 'Stone wall':
+      cube('#86847d',0,.85,0,2.04,1.7,.68);
+      for (const x of [-.78,0,.78]) cube(stone,x,1.8,0,.48,.42,.72);
+      cube(flag,0,1,.36,.36,.75,.06);
+      break;
+    case 'Gate':
+      for (const x of [-.9,.9]) cube(timber,x,1,0,.32,2.1,.66);
+      cube(flag,0,2.03,0,2.18,.35,.68);
+      break;
+    case 'Barricade':
+      for (const x of [-.68,0,.68]) for (const s of [-1,1]) cube(timber,x,.54,0,.17,1.55,.22,s*.55);
+      cube(flag,0,.58,0,2.18,.24,.26);
+      break;
     case 'Wall': case 'Sawmill': case 'Collapse':
       for (let i = -2; i <= 2; i++) {
         cube(timber, i * .42, .73, 0, .4, 1.46, .6);
@@ -113,7 +155,11 @@ function model(kind, team = -1, weapon = 'Sword') {
     case 'Cave': case 'Exit': case 'Incline': case 'Descent':
       for (const x of [-1, 1]) gem('#766c64', x, .8, 0, .65, 1.25, .8);
       if (kind === 'Cave' || kind === 'Exit') gem('#928379', 0, 1.94, 0, 1.65, .58, .86);
-      else for (let i = 0; i < 5; i++) cube('#bfaa79', 0, .12 * i, .8 - .35 * i, 1.65, .28, .38);
+      else for (let i = 0; i < 8; i++) {
+        const step = kind === 'Incline' ? i : 7-i;
+        cube(i%2 ? '#c4b28d':'#b29e7d',0,.095*step,1.45-.42*i,2.1,.18+.19*step,.45);
+        for (const x of [-1.13,1.13]) gem('#726d5d',x,.16*step,1.45-.42*i,.34,.42,.36);
+      }
       break;
     case 'Berry': case 'Mushroom': case 'Bloom': case 'Grove':
       gem('#517a37', 0, .33, 0, .68, .52, .7);
@@ -290,7 +336,12 @@ export function createScene(canvas) {
     const depth = level === 0 ? depths(map) : null, wet = (x, y) => map[y]?.[x] === '~';
     map.forEach((row, z) => [...row].forEach((v, x) => {
       if (v === '#') {
-        if (!depth) return;
+        if (!depth) {
+          if (level === -1 && edges.some(([dx,dy])=>map[z+dy]?.[x+dx]==='.'))
+            tiles.push([x+.5,.85+rng()*.55,z+.5,'#393445',1.02,2,1.02]);
+          if (level === 1 && rng() < .12) tiles.push([x+.5,-4-rng()*2,z+.5,'#d2e4eb',4,1.5,3]);
+          return;
+        }
         const [h, color] = peak(depth[z][x], rng());
         tiles.push([x + .5, h, z + .5, color, 1.02, h, 1.02]);
         return;
@@ -304,6 +355,8 @@ export function createScene(canvas) {
         if (edges.some(([dx, dy]) => wet(x + dx, z + dy))) color = rng() < .7 ? sand : color;
       }
       tiles.push([x + .5, water ? -.12 : 0, z + .5, water ? (rng() > .5 ? '#2c92a5' : '#349bab') : color]);
+      if (level === 1 && edges.some(([dx,dy])=>map[z+dy]?.[x+dx]==='#'))
+        tiles.push([x+.5,-.8,z+.5,'#797972',1,5+rng(),1]);
       if (!water && rng() < .23) tiles.push([x + rng(), .055, z + rng(), level < 0 ? '#786d8e' :
         rng() < .15 ? '#f4ce75' : '#587e37', .1, .1, .1]);
       if (level === 0 && !water) {
@@ -340,6 +393,11 @@ export function createScene(canvas) {
     latest = data;
     if (data.map) {
       terrain(data.map, data.layer, data.common.seed);
+      for (const obj of pieces.values()) scene.remove(obj);
+      pieces.clear();
+      for (const m of particles) scene.remove(m);
+      particles.length = 0;
+      focus = null;
       for (const f of fading) scene.remove(f.obj);
       fading.length = 0;
     }
@@ -352,7 +410,7 @@ export function createScene(canvas) {
       if (!obj) {
         obj = new T.Group();
         const scale = kind === 'Demon' || kind === 'Den' ? 1.55 : kind === 'Tree' ? .6 + Math.abs(e.id % 5) / 10 :
-          kind === 'Cave' || kind === 'Exit' ? 1.6 : ['Store','Forge','Blacksmith'].includes(kind) ? .65 : 1;
+          kind === 'Cave' || kind === 'Exit' ? 1.6 : ['Store','Forge','Blacksmith','Workshop'].includes(kind) ? .65 : 1;
         const body = place(obj, kind, e.team, 0, e.mounted ? .92 : 0, 0, scale, e.weapon);
         if (e.mounted) place(obj, 'Horse', e.team, 0, 0, 0);
         const shade = shadow.clone(); shade.position.y = .024; shade.scale.multiplyScalar(scale);
@@ -364,6 +422,15 @@ export function createScene(canvas) {
         scene.add(obj); pieces.set(key, obj);
       }
       const info = obj.userData;
+      if (e.kind) {
+        obj.position.set(e.x,0,e.y);
+        if (e.kind !== 'Tree') obj.rotation.y = -e.angle;
+        if (e.rider) {
+          const operator = data.heroes.find(h=>h.id===e.rider);
+          if (operator) obj.rotation.y = Math.atan2(operator.ax,operator.ay);
+        }
+        if (e.started < e.readyAt) obj.scale.y = Math.min(1,.2+.8*(data.common.time-e.started)/(e.readyAt-e.started));
+      }
       if (info.entity?.hp > e.hp || info.entity?.count > e.count || e.swing > info.entity?.swing) burst(obj.position);
       info.entity = e;
       if (e.full > 1 && harvest.has(kind)) info.body.scale.setScalar(info.base * (.5 + .5 * e.count / e.full));
@@ -409,10 +476,11 @@ export function createScene(canvas) {
       if (e.kind) continue;
       const target = new T.Vector3(e.x, 0, e.y);
       obj.position.lerp(target, target.distanceTo(obj.position) > 3 ? 1 : 1 - Math.exp(-20 * dt));
-      body.position.y = (e.mounted ? .92 : e.flying ? 1.55 : e.wet ? -.45 : 0) + (e.moving ? .08 * Math.sin(time * 18) : 0);
-      const swing = e.swing > 0 ? Math.max(0, 1 - (latest.common.time - e.swing) / 6) : 0;
-      body.rotation.x = swing * .42;
-      body.rotation.y = swing * 1.1;
+      body.position.y = (e.machine ? 1.15 : e.mounted ? .92 : e.flying ? 1.55 : e.wet ? -.45 : 0) +
+        (e.moving ? .08 * Math.sin(time * (e.sprinting ? 26 : 18)) : 0);
+      const swing = e.swing > 0 ? Math.max(0,1-(latest.common.time-e.swing)/e.swingLength) : 0;
+      body.rotation.x = swing * .42 + (e.sprinting ? .24 : 0);
+      body.rotation.y = Math.sin(swing * PI * 1.4) * 1.1;
     }
     for (let i = particles.length - 1; i >= 0; i--) {
       const m = particles[i];

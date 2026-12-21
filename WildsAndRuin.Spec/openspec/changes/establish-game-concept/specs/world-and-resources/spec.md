@@ -15,7 +15,7 @@ Each match SHALL use a generated square world with the two regular Town Halls in
 
 ### Requirement: Mountains and forests
 
-The surface SHALL contain mountain ranges that are impassable on the ground and visible as raised terrain, including a ring of mountains that encloses the map. Mountains SHALL stand at the foot of the cave and the incline that lead to other layers. Generation SHALL carve passes so that every surface point of interest and both Town Halls remain reachable on foot, and SHALL keep the areas around Town Halls and points of interest clear. Flight SHALL cross surface mountains. Forests SHALL be dense, hundreds of trees per match, and trees SHALL visibly shrink as they are chopped, fall when depleted, and award a skill point when depleted.
+The surface SHALL contain mountain ranges that are impassable on the ground and visible as raised terrain, including a ring of mountains that encloses the map. Regular matches SHALL use asymmetric seeded terrain, randomized landmarks, cave mouths and inclines at mountain feet away from the Halls. Validate connectivity after generation and carve passes to repair unreachable objectives. Flight SHALL cross surface mountains. Forests SHALL contain hundreds of trees.
 
 #### Scenario: Walk into a mountain
 - **GIVEN** a hero on the surface walks toward a mountain
@@ -23,13 +23,13 @@ The surface SHALL contain mountain ranges that are impassable on the ground and 
 - **THEN** the hero cannot enter the mountain and must take a pass around it
 
 #### Scenario: Chop a tree
-- **GIVEN** a tree with several chops remaining
-- **WHEN** a hero chops it
-- **THEN** the tree shrinks, and after the last chop it falls and is removed
+- **WHEN** a hero with pack space gathers an ordinary tree, ore, crystal or forageable
+- **THEN** one interaction awards resources immediately and removes the node, without a skill point
+- **AND** a full pack leaves the node intact
 
 ### Requirement: Connected world layers
 
-The world SHALL contain a natural surface, an underground network entered through caves without a loading screen, and an elevated layer reached through natural inclines. Pathways SHALL make the underground and elevated points of interest accessible. The Cursed may also reach the upper layer by flight.
+The same seed SHALL reproduce the same world. Underground chambers SHALL connect through winding tunnels and alternate routes, with minerals but no food nodes. Highlands SHALL be broad plateaus connected by ridges and bridges. Each entrance SHALL have a matching return passage. All landmarks SHALL be reachable. Normal play SHALL show only the active layer. Tutorial routes MAY have fixed waypoints.
 
 #### Scenario: Enter a cave
 - **GIVEN** a player approaches a cave entrance on the surface
@@ -38,33 +38,46 @@ The world SHALL contain a natural surface, an underground network entered throug
 
 ### Requirement: Points of interest
 
-World generation SHALL support a mixture of guaranteed, random, and rare points of interest. Specific guarantees and rarity remain undecided. The following are proposed:
+World generation SHALL support a mixture of guaranteed, random, and rare points of interest.
 
-- **Overlook:** reveals the map and player locations; other players can see someone using it.
+#### Scenario: Generate landmarks
+- **WHEN** a regular map is generated
+- **THEN** it includes a Blacksmith, Overlook, shrine and demon
+- **AND** it selects additional locations from the following encounters according to the seed and match rules
+
+- **Overlook:** interact to open a tactical map with layer selection, all living players and team pings. Moving, closing the map or taking damage ends surveillance. Other players can see the observer.
 - **Cursed chamber:** contains the book for voluntary conversion.
-- **Blacksmith and ancient forge:** provide special weapons or moves; forge crafting uses ore and reveals its user.
+- **Blacksmith and ancient forge:** the smith offers weapon recipes paid from carried materials or Heavy strike training. The forge uses ore and reveals its user.
 - **Underground demon boss:** can be defeated for rewards.
 - **Abandoned sawmill:** offers wood that must be carried home.
-- **Whispering grove:** offers a choice between personal ability ingredients and resources for the base.
+- **Whispering grove:** offers a choice between a bow with Second wind and a pack filled with wood.
 - **Collapsed mine:** can be cleared to reach ore or left blocked to deny an easy route.
-- **Sunken shrine:** offers a blessing across water.
-- **Beast's den:** offers rewards for defeating a creature, potentially including a team-wide reward.
+- **Sunken shrine:** teaches Sanctuary.
+- **Beast's den:** grants a Stalker's knife and Dash and heals living teammates upon victory.
 - **Ruined watchtower:** temporarily reveals part of the map and signals its user's location.
-- Horses, layer-specific forageables, and a possible magical lake that buffs horses.
+- Horses, layer-specific forageables, and an optional spring that blesses a nearby tamed horse.
+
+#### Scenario: Choose a grove reward
+- **GIVEN** an unclaimed Whispering grove
+- **WHEN** a player chooses the bow and Second wind
+- **THEN** the grove's wood alternative is no longer available
+
+### Requirement: Team exploration
+
+The server SHALL remember discovered POIs by team and layer, withhold undiscovered markers and share discoveries with teammates. The atlas SHALL distinguish unseen, visited and currently visible terrain. Surveying heroes SHALL NOT unlock distant POIs.
+
+#### Scenario: Scout a landmark
+- **WHEN** a teammate discovers a Blacksmith and leaves its vicinity
+- **THEN** the marker remains on that team's atlas without revealing it to the opposition
 
 #### Scenario: Use the overlook
 - **GIVEN** a player reaches the overlook
 - **WHEN** the player uses its map-wide view
 - **THEN** other players can see that the overlook is occupied
 
-#### Scenario: Choose a grove reward
-- **GIVEN** an unclaimed Whispering grove
-- **WHEN** a player gathers ingredients for its personal ability
-- **THEN** the grove's base-resource alternative is no longer available
-
 ### Requirement: Resource gathering and delivery
 
-Players SHALL gather resources through woodcutting, mining, and foraging and carry them to their Town Hall. Carried resources SHALL drop when their carrier dies and SHALL be collectible by any player, including teammates. A team without a Town Hall SHALL no longer be able to deposit resources. Carry limits, mounted carrying, and how much of a dropped load is recovered remain undecided.
+Players SHALL carry up to 50 combined wood, ore and food. Carried resources SHALL drop when their carrier dies and SHALL be collectible by any player, including teammates. A team without a Town Hall SHALL no longer be able to deposit resources.
 
 #### Scenario: A carrier is defeated
 - **GIVEN** a player is carrying resources
@@ -78,7 +91,11 @@ Players SHALL gather resources through woodcutting, mining, and foraging and car
 
 ### Requirement: Shared storage and construction
 
-Deposited resources SHALL be shared by the team and limited by storage capacity. Any team member SHALL be able to place buildings using wood from the team's Town Hall storage. Warehouses SHALL increase capacity. When warehouse destruction reduces capacity below stored resources, the excess SHALL be lost. Barricades and turrets are also proposed buildings. Building costs, placement restrictions, construction time, structure health, and how non-wood resources are spent remain undecided.
+Teams SHALL share 200 storage plus 150 per finished warehouse. Construction consumes stored wood and ore. Connected wood and stone walls SHALL preview the cost and place atomically. Gates admit allies but block enemies. Teams MAY have four damaging turrets including unfinished towers. Large structures take time to activate. Lookouts extend vision; farms grow limited, collectible food.
+
+#### Scenario: Invalid wall line
+- **WHEN** any segment overlaps an obstacle or the total cost exceeds storage
+- **THEN** no segment is placed or charged
 
 #### Scenario: A warehouse is destroyed
 - **GIVEN** a team's resources exceed the capacity remaining after a warehouse is destroyed
@@ -89,6 +106,23 @@ Deposited resources SHALL be shared by the team and limited by storage capacity.
 - **GIVEN** a team has enough wood in shared storage for a building
 - **WHEN** any team member places that building
 - **THEN** its cost is deducted from the team's shared wood
+
+### Requirement: Workshop production
+
+A Workshop SHALL cost 40 wood and 20 ore. An ally at a finished Workshop MAY order a ram (40 wood, 15 ore, 30 seconds, 600 HP) or catapult (60 wood, 30 ore, 60 seconds, 350 HP). Reserve shared materials and a team slot immediately (two rams and one catapult including orders). Destroying the Workshop cancels its unfinished order. Nearby helpers accelerate production.
+
+#### Scenario: Reserve a siege slot
+- **GIVEN** a Workshop is building a catapult
+- **WHEN** an ally requests another catapult at a second Workshop
+- **THEN** the order is rejected without charging shared resources
+
+### Requirement: Siege operation
+
+Machines SHALL require an allied operator, move slowly on land, take damage and be abandoned on death or dismount. Rams deal 120 damage to adjacent enemy structures every two seconds. Stationary catapults deal 150 structural damage at range 5-14 every five seconds. Neither attacks heroes. Operators cannot use personal attacks, harvest or sprint.
+
+#### Scenario: Crew a siege
+- **WHEN** an ally takes control of a finished machine, travels to the enemy Hall and attacks in range
+- **THEN** the Hall loses health at the machine's rate, and dismounting stops attacks
 
 ### Requirement: Swimming
 

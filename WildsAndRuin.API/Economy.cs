@@ -4,8 +4,16 @@ namespace WildsAndRuin;
 
 public sealed partial class Match
 {
+    public const int PackSize = 50;
     int Capacity(int team) => !World.Halls[team].Alive ? 0 :
-        60 + 40 * World.Things.Count(e => e.Team == team && e.Kind == "Store" && e.Alive);
+        200 + 150 * World.Things.Count(e => e.Team == team && e.Kind == "Store" && e.Alive && e.ReadyAt <= Time);
+
+    static void Credit(Hero p, int amount)
+    {
+        p.Deliveries += amount;
+        p.Points += p.Deliveries / 12;
+        p.Deliveries %= 12;
+    }
 
     void ClampStorage(int team)
     {
@@ -27,22 +35,6 @@ public sealed partial class Match
             from[i] -= take;
             to[i] += take;
         }
-    }
-
-    void Build(Hero p, Command c)
-    {
-        var (cost, hp) = c.Text switch { "Wall" => (6, 180), "Turret" => (25, 220), "Store" => (16, 160), _ => (0, 0) };
-        if (cost == 0 || p.Layer != 0 || !World.Halls[p.Team].Alive || Wet(p))
-        { Notify(p, "Build on dry ground with a standing Hall."); return; }
-        var pos = new Vector2(c.X, c.Y);
-        if (banks[p.Team][0] < cost) { Notify(p, "Not enough stored wood."); return; }
-        if (Vector2.Distance(pos, p.Pos) > 6 || World.Tile(pos, 0) != '.' ||
-            World.Things.Any(e => e.Layer == 0 && Vector2.Distance(e.Pos, pos) < (e.Kind == "Hall" ? 4.5f : e.Radius + 1.1f)) ||
-            Players.Any(h => h.Layer == 0 && h.Alive && Vector2.Distance(h.Pos, pos) < 1.5f))
-        { Notify(p, "Choose clear ground within 6 units."); return; }
-        banks[p.Team][0] -= cost;
-        World.Add(new(c.Text!, pos, 0, p.Team, hp));
-        Notify(p, $"{c.Text} built.");
     }
 
     void Drop(Hero p)
@@ -74,7 +66,8 @@ public sealed partial class Match
         if (p.Mount != null) { Dismount(p); return; }
         var e = World.Things.Find(t => t.Id == c.Id);
         if (e == null || e.Distance(p) > e.Radius + 2 || e.Count == 0) return;
-        p.NextUse = Time + 6;
+        if (Time < p.NextUse && e.Full > 1) return;
+        if (e.ReadyAt > Time) { Notify(p, "Still under construction."); return; }
         switch (e.Kind)
         {
             case "Hall" when e.Team == p.Team && e.Alive:
@@ -88,33 +81,45 @@ public sealed partial class Match
                 int amount = p.Cargo.Sum();
                 Transfer(p.Cargo, banks[p.Team], Capacity(p.Team));
                 int delivered = amount - p.Cargo.Sum();
-                p.Deliveries += delivered;
-                int points = p.Deliveries / 12;
-                p.Deliveries %= 12;
-                p.Points += points;
-                Notify(p, delivered == 0 ? "No cargo or storage full." : $"+{delivered} to the Hall · +{points} skill points");
+                Credit(p, delivered);
+                Notify(p, delivered == 0 ? "No cargo or storage full." : $"+{delivered} to the Hall");
+                break;
+            case "Workshop" when e.Team == p.Team: OrderMachine(p, e, c.Text); break;
+            case "Ram" or "Catapult" when e.Team == p.Team && e.Rider == 0:
+                e.Rider = p.Id;
+                p.Mount = e;
+                p.Pos = e.Pos;
+                p.Charge = 0;
+                break;
+            case "Farm" when e.Team == p.Team:
+                int food = Math.Min(e.Cargo[2], PackSize - p.Cargo.Sum());
+                e.Cargo[2] -= food;
+                p.Cargo[2] += food;
+                Notify(p, food > 0 ? $"+{food} food" : "No ripe food or pack full.");
+                break;
+            case "Overlook":
+                p.Watching = true;
+                p.Move = default;
+                p.Attack = p.Tap = false;
                 break;
             case "Tree": case "Ore": case "Crystal": case "Bloom": case "Mushroom": case "Berry": case "Sawmill":
                 if (e.Kind == "Crystal" && p.Skills[3] < 4) { Notify(p, "Mining 4 required."); return; }
                 if (e.Kind == "Mushroom" && p.Skills[1] < 2 || e.Kind == "Bloom" && p.Skills[1] < 4) return;
                 int index = e.Kind switch { "Tree" or "Sawmill" => 0, "Ore" or "Crystal" => 1, _ => 2 };
-                var yield = Math.Min(24 - p.Cargo.Sum(), e.Kind switch
+                var yield = Math.Min(PackSize - p.Cargo.Sum(), e.Kind switch
                 {
-                    "Sawmill" => 8, "Tree" => 6, "Crystal" or "Bloom" => 8, _ => 4
+                    "Sawmill" => 8, "Tree" => 5 + p.Skills[2] / 2,
+                    "Ore" or "Crystal" => (e.Kind == "Crystal" ? 6 : 4) + p.Skills[3] / 2,
+                    _ => (e.Kind == "Berry" ? 4 : 5) + p.Skills[1] / 2
                 });
                 if (yield <= 0) { Notify(p, "Pack full. Return to your Hall."); break; }
                 p.Cargo[index] += yield;
-                p.NextUse = Time + (e.Kind == "Tree" ? 26 - 2 * p.Skills[2] : 14);
-                var felled = --e.Count == 0;
-                if (felled)
-                {
-                    World.Things.Remove(e);
-                    p.Points++;
-                }
-                Notify(p, $"+{yield} {new[] { "wood", "ore", "food" }[index]}{(felled ? $" · {e.Kind.ToLower()} depleted · +1 skill point" : "")}");
+                if (--e.Count == 0) World.Things.Remove(e);
+                else p.NextUse = Time + 12;
+                Notify(p, $"+{yield} {new[] { "wood", "ore", "food" }[index]}");
                 break;
             case "Loot":
-                Transfer(e.Cargo, p.Cargo, 24);
+                Transfer(e.Cargo, p.Cargo, PackSize);
                 if (e.Cargo.Sum() == 0) World.Things.Remove(e);
                 break;
             case "Horse" when e.Rider == 0:
@@ -156,18 +161,29 @@ public sealed partial class Match
                 p.Cool = new int[5];
                 Say($"{p.Name} has betrayed their team!");
                 break;
-            case "Blacksmith": Reward(p, "Heavy strike"); break;
+            case "Blacksmith":
+                if (c.Text == "Heavy strike") { Reward(p, "Heavy strike"); break; }
+                if (c.Text == null || !Smith.TryGetValue(c.Text, out var price) || p.Weapons.Contains(c.Text))
+                { Notify(p, "Choose a new weapon."); break; }
+                if (!Pay(p, price, p.Cargo, 1)) break;
+                Credit(p, price.Wood + price.Ore);
+                p.Weapons.Add(c.Text);
+                p.Weapon = c.Text;
+                Notify(p, $"{c.Text} equipped.");
+                break;
             case "Forge":
+                if (p.Weapons.Contains("Forged sword")) { Notify(p, "Already forged."); break; }
                 if (p.Cargo[1] < 4) { Notify(p, "Bring 4 ore in your pack."); break; }
                 p.Cargo[1] -= 4;
+                Credit(p, 4);
                 Reward(p, "Heavy strike", "Forged sword");
                 p.Reveal = Time + 10 * Hz;
                 break;
             case "Grove":
                 if (c.Text == "wood")
                 {
-                    if (p.Cargo.Sum() >= 24) { Notify(p, "Pack full."); break; }
-                    p.Cargo[0] += 24 - p.Cargo.Sum();
+                    if (p.Cargo.Sum() >= PackSize) { Notify(p, "Pack full."); break; }
+                    p.Cargo[0] += PackSize - p.Cargo.Sum();
                 }
                 else Reward(p, "Second wind", "Grove bow");
                 e.Count = 0;
@@ -179,10 +195,9 @@ public sealed partial class Match
                 if (--e.Count == 0)
                 {
                     World.Things.Remove(e);
-                    World.Add(new("Ore", e.Pos, e.Layer) { Count = 12 });
-                    p.Points++;
+                    World.Add(new("Ore", e.Pos, e.Layer));
                 }
-                else Notify(p, $"Clear rubble · {e.Count} left");
+                else { p.NextUse = Time + 12; Notify(p, $"Clear rubble · {e.Count} left"); }
                 break;
         }
     }

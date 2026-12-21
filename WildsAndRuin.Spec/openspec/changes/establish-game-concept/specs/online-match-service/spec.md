@@ -6,7 +6,7 @@ Describe how browser clients and the internet-hosted game service participate in
 
 ### Requirement: Authoritative match state
 
-The game service SHALL be authoritative for match state, including the generated world and seed, player faction and team, hero position and health, skill levels, inventories and carried resources, cooldowns, buildings, Town Halls, and victory conditions. Clients SHALL send player inputs or action requests; the service SHALL validate each gameplay action against current match state before applying it. A lobby host SHALL control lobby settings but SHALL NOT gain authority to falsify match outcomes.
+The service SHALL own the seed, world, factions, hero state, inventory, cooldowns, buildings, production orders, Town Halls and match result. Clients send inputs or requests. The service SHALL validate each request against current match state before applying it. The host controls lobby settings, not match outcomes.
 
 #### Scenario: Validate a gathering request
 - **GIVEN** a client requests to gather a resource
@@ -21,7 +21,12 @@ The game service SHALL be authoritative for match state, including the generated
 
 ### Requirement: Visibility-aware state
 
-The service SHALL provide each client only the information its faction and current game state permit. Regular players SHALL not receive hidden enemy locations outside their normal vision, except information explicitly revealed by a point of interest. Cursed players SHALL receive the all-player minimap information. A dead Cursed player's ghost SHALL not retain the Cursed global-visibility privilege.
+The service SHALL provide each client only the information its faction and current game state permit. Regular players SHALL not receive hidden enemy locations outside shared team vision, except information explicitly revealed by a point of interest. Cursed players SHALL receive the all-player minimap information. A dead Cursed player's ghost SHALL not retain the Cursed global-visibility privilege.
+
+#### Scenario: Ping from the Overlook
+- **WHEN** a surveying player marks a position on a selected layer
+- **THEN** only their team receives the marker, which expires after eight seconds
+- **AND** the server rejects pings from players who are not surveying
 
 #### Scenario: Limit regular-player information
 - **GIVEN** an enemy is outside a regular player's permitted vision and no reveal effect applies
@@ -42,3 +47,11 @@ Players SHALL be able to join and play an internet-hosted match using the browse
 - **GIVEN** a player joins an available internet lobby from a supported browser
 - **WHEN** the match begins
 - **THEN** the client presents the game world and sends that player's inputs to the authoritative service
+
+### Requirement: Browser client updates
+
+Opening the game SHALL load the current client build without using cached files. Open tabs SHALL check for changed HTML, scripts or styles every 15 seconds and on regaining visibility or connectivity. Failed checks SHALL be retried without disrupting play.
+
+#### Scenario: Update during a match
+- **WHEN** a connected player detects a new client version during play
+- **THEN** the browser immediately reloads the game, even if this ends the player's match

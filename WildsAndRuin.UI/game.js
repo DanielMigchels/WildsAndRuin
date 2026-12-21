@@ -1,6 +1,7 @@
 import './game.css';
 import { createScene } from './scene.js';
 import { enableAudio, sound, score } from './audio.js';
+import { presets, skillRows, meter, inventory, recipeCards } from './panels.js';
 
 const $ = id => document.getElementById(id);
 const safe = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
@@ -9,8 +10,6 @@ const button = (action, text, cls = '', n = '') =>
 const teams = ['Blue', 'Yellow'];
 // The third faction stays unnamed until the tutorial teaches it; matches never print its name.
 const teamName = team => team === 2 ? (state?.common?.tutorial === 3 ? 'Cursed' : 'Betrayer') : teams[team];
-const skills = ['Health', 'Foraging', 'Woodcutting', 'Mining', 'Combat', 'Scouting', 'Taming'];
-const effects = ['+15 maximum HP', 'Mushrooms at 2, blooms at 4', 'Chop faster', 'Crystal at 4', '+5% base damage', '+1 vision range', 'Befriend horses faster'];
 const moves = {
   'Heavy strike':'Blacksmith or forge · 45 melee damage · 8s',
   'Sweeping blow':'Demon · 30 to nearby enemies · 10s',
@@ -23,25 +22,41 @@ const moves = {
   Flight:'Fly 4s; take off under highland paths to ascend · 20s'
 };
 const chapters = [
-  ['Gather & build', 'Move with WASD. Stand beside a tree, press E to chop and return to the blue Hall. Each chop shrinks the tree and the last one fells it. Deposit wood with E, then use Build to place a wall. Press K to spend skill points.'],
-  ['Fight & explore', 'Face the dummy to the east with the arrow keys. Hold Space to attack. Visit the blacksmith at the center, learn Heavy strike with E, then try 1.'],
+  ['Gather & build', 'Move with WASD and sprint with Shift. Press E to fell a tree. Return to the blue Hall and deposit wood with E. Press B, select Wall and click twice on the same clear spot for one segment. Press K for skills.'],
+  ['Fight & explore', 'Approach the dummy to the east. Aim with the arrows and hold Space to attack. Visit the blacksmith at the center, press E, choose Heavy strike, then try 1.'],
   ['The betrayal', 'The Cursed are a secret: matches never mention them. Walk southeast through the cave arch at the foot of the mountain. Find the red book just beyond the entrance, press E and accept to become Cursed. Use all four spells. In a match, destroy both Halls and survive the final hunt.']
 ];
 const defaults = {
   up:'KeyW', left:'KeyA', down:'KeyS', right:'KeyD', north:'ArrowUp', west:'ArrowLeft', south:'ArrowDown',
   east:'ArrowRight', attack:'Space', interact:'KeyE', chat:'Enter', slot1:'Digit1', slot2:'Digit2', slot3:'Digit3',
-  slot4:'Digit4', scoreboard:'Tab', map:'KeyM', skills:'KeyK', build:'KeyB', gear:'KeyG'
+  slot4:'Digit4', scoreboard:'Tab', map:'KeyM', skills:'KeyK', build:'KeyB', gear:'KeyG', sprint:'ShiftLeft'
 };
 const preferences = { name:'', quality:1.5, music:25, fx:55, help:true, keys:{...defaults}, kills:0, deaths:0, wins:0,
   ...JSON.parse(localStorage.getItem('wilds') || '{}') };
 preferences.keys = {...defaults,...preferences.keys};
 const save = () => localStorage.setItem('wilds', JSON.stringify(preferences));
-const key = action => preferences.keys[action].replace(/^(Key|Digit|Arrow)/, '');
+const key = action => preferences.keys[action].replace(/^(Key|Digit|Arrow)/, '').replace(/^ShiftLeft$/, 'Shift');
 const held = new Set();
-let state, id, me, socket, scene, phase = '', panel = '', binding, draft, selectedWeapon;
+let state, id, me, socket, scene, phase = '', panel = '', binding, draft, recipes, wallStart, surveyLayer, surveyMaps;
 let building, pointer, aiming, toastTimer, roundHelp, nextInput = 0, prevRoster = '', chosen, near, feedText = '', oldView;
 const dialog = $('dialog');
 const isGame = () => ['play','hunt','end'].includes(phase);
+let checkingVersion = false;
+async function checkVersion() {
+  if (checkingVersion) return;
+  checkingVersion = true;
+  try {
+    const response = await fetch('/version.json', {cache:'no-store', signal:AbortSignal.timeout(8000)});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const {version} = await response.json();
+    if (!/^[a-f0-9]{64}$/.test(version)) throw new Error('Invalid game version');
+    if (version !== document.documentElement.dataset.version) location.reload();
+  } catch (error) {
+    console.warn('Game update check failed; will retry.', error);
+  } finally {
+    checkingVersion = false;
+  }
+}
 function toast(message) {
   clearTimeout(toastTimer);
   $('toast').hidden = false;
@@ -54,7 +69,12 @@ function send(op, args = {}) {
 }
 function connect() {
   socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/play`);
+  checkVersion();
+  setInterval(checkVersion, 15000);
+  addEventListener('online', checkVersion);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
   socket.onclose = () => {
+    checkVersion();
     $('connection').textContent = 'Disconnected'; $('connection').className = '';
     held.clear();
     show('lost', 'Connection lost', `<p>This session has ended. Reload to join a new lobby.</p>${button('reload','Reconnect','primary')}`);
@@ -72,7 +92,7 @@ function connect() {
     state = msg.data; phase = state.phase;
     if (phase !== previous) {
       if (dialog.open) dialog.close();
-      aiming = building = null;
+      aiming = building = wallStart = null;
       held.clear();
       $('front').hidden = isGame();
       $('hud').hidden = !isGame();
@@ -86,6 +106,12 @@ function connect() {
     else if (phase === 'lobby') updateLobby();
     else if (isGame()) {
       me = state.heroes.find(h => h.id === id);
+      if (state.recipes) recipes = state.recipes;
+      if (state.survey) surveyMaps = state.survey;
+      if (!state.watching) surveyMaps = null;
+      if (state.watching && !oldView?.watching && phase !== 'end') openSurvey();
+      if (!state.watching && dialog.open && dialog.dataset.view === 'survey') dialog.close();
+      if (!me.hp) building = wallStart = aiming = null;
       if (oldView) {
         if (me.hp < oldView.hp) sound('hurt');
         if (me.swing > oldView.swing) sound('hit');
@@ -115,14 +141,16 @@ function page(name, title, html) {
 }
 function show(name, title, html) {
   dialog.dataset.view = name;
-  aiming = building = null;
+  aiming = building = wallStart = null;
   held.clear();
+  input();
   dialog.innerHTML = `<div class="row"><h2>${title}</h2>${button('close','Close','small')}</div><div class="stack">${html}</div>`;
   if (!dialog.open) dialog.showModal();
 }
 dialog.onclose = () => {
   // The close event can arrive after another keyboard shortcut reopened the dialog.
   if (dialog.open) return;
+  if (dialog.dataset.view === 'survey' && state.watching) send('survey-end');
   binding = '';
   dialog.replaceChildren();
 };
@@ -136,40 +164,45 @@ function rooms() {
 }
 function lobby() {
   prevRoster = feedText = '';
-  page('lobby','War council', `<div class="grid"><div><div id="members"></div>
-    <div id="host"></div><div id="messages"></div><form id="chat" class="row"><input id="say" placeholder="Talk to the lobby" maxlength="160"><button>Send</button></form></div>
-    <div><div class="eyebrow">Starting build</div><div id="allocation"></div>
-    <select id="weapon" aria-label="Starting weapon">${['Knife','Sword','Long axe','Bow'].map(w=>`<option>${w}</option>`).join('')}</select>
-    <div class="row wrap">${button('ready','Ready','primary')}<div id="start"></div></div></div></div>`);
-  draft = [...state.skills]; selectedWeapon = state.weapon;
-  $('weapon').value = selectedWeapon;
-  $('weapon').onchange = () => { selectedWeapon = $('weapon').value; };
+  page('lobby','War council', `<div class="council"><div class="company"><div id="members"></div>
+    <div id="host"></div><div class="chatbox"><div class="eyebrow">Council chat</div><div id="messages" role="log"></div>
+    <form id="chat" class="row"><input id="say" placeholder="Talk to the lobby" maxlength="160"><button>Send</button></form></div></div>
+    <div id="editor"><div class="eyebrow">Starting build</div>
+    <div class="row"><select aria-label="Build preset" id="preset"><option value="">Custom build</option>${Object.keys(presets).map(name=>`<option>${name}</option>`).join('')}</select>
+    ${button('clear-build','Reset','small')}</div><div id="allocation"></div>
+    <small>Unspent points carry over. Find weapons in the wilds.</small></div></div>
+    <div class="councilFoot"><span id="readyCount"></span>${button('ready','Ready','primary')}<div id="start"></div></div>`);
+  draft = [...state.skills];
+  $('preset').onchange = () => {
+    if ($('preset').value) draft = [...presets[$('preset').value]];
+    allocation();
+  };
   allocation();
   $('chat').onsubmit = e => { e.preventDefault(); send('chat', {text:$('say').value}); $('say').value = ''; };
 }
 function allocation() {
   const left = 20 - draft.reduce((a,b) => a+b);
-  $('allocation').innerHTML = `<p>${left} points left · 10 per skill · unspent points stay with you in the match</p>` + skills.map((s,i) =>
-    `<div class="row entry skill"><div>${s}<small>${effects[i]}</small></div><div class="row">${button('minus','−','',i)}
-    <b>${draft[i]}</b>${button('plus','+','',i)}</div></div>`).join('');
+  $('allocation').innerHTML = `<strong>${left} point${left === 1 ? '' : 's'} left</strong>` + skillRows(draft,left,true);
 }
 function updateLobby() {
   const c = state.common, host = c.host === id, signature = JSON.stringify([c.roster,c.seed]);
   if (signature !== prevRoster) {
     prevRoster = signature;
     const self = c.roster.find(h => h.id === id);
-    $('members').innerHTML = `<div class="eyebrow">Players · ${c.roster.length}/12</div>` + c.roster.map(h =>
-      `<div class="member"><b class="team${h.team}">${safe(h.name)} ${c.host === h.id ? '♛' : ''}</b>
-      <small>${h.bot ? 'Bot' : h.ready ? 'Ready' : 'Waiting'} · ${teamName(h.team)}</small>
-      <span class="row">${host ? button('team','Switch','',h.id) : ''}${host && h.bot ? button('unbot','Remove','',h.id) : ''}</span></div>`).join('');
-    $('host').innerHTML = host ? `<h3>World rules</h3><div class="row"><label>Seed<input type="number" id="seed" min="-2147483648" max="2147483647" value="${c.seed}"></label>${button('settings-save','Apply')}</div>
-      <h3>Practice opponents</h3><div class="row wrap">${button('bot','+ Blue bot','',0)}${button('bot','+ Yellow bot','',1)}</div>
-      <small>Bots gather, build, fight and raid. Start any roster, even alone or against bots only.</small>` :
+    $('members').innerHTML = teams.map((team,i)=>{
+      const party = c.roster.filter(h => h.team === i);
+      return `<section class="party team${i}"><div class="row"><h3>${team}</h3><small>${party.length} / 6</small></div>` +
+        party.map(h=>`<div class="member"><div><b>${safe(h.name)} ${c.host === h.id ? '♛' : ''}</b>
+          <small class="${h.ready?'ready':''}">${h.ready ? 'Ready' : 'Waiting'}</small></div>
+          <span>${host ? button('team','Switch','',h.id) : ''}${host && h.bot ? button('unbot','Remove','',h.id) : ''}</span></div>`).join('') +
+        (party.length < 6 && host ? button('bot',`+ ${team} bot`,'addBot',i) : '') + '</section>';
+    }).join('');
+    $('readyCount').textContent = `${c.roster.filter(h=>h.ready).length} / ${c.roster.length} ready`;
+    $('host').innerHTML = host ? `<details><summary>World settings · seed ${c.seed}</summary><div class="row"><label>Seed<input type="number" id="seed" min="-2147483648" max="2147483647" value="${c.seed}"></label>${button('settings-save','Apply')}</div></details>` :
       `<p>Seed ${c.seed}</p>`;
     $('start').innerHTML = host ? button('start','Start match') : '<small>Host starts the match</small>';
     $('panel').querySelector('[data-action=ready]').textContent = self.ready ? 'Not ready' : 'Ready';
-    $('weapon').disabled = self.ready;
-    $('allocation').inert = self.ready;
+    $('editor').inert = self.ready;
   }
   if (feedText !== c.feed.join('\n')) {
     feedText = c.feed.join('\n');
@@ -209,9 +242,7 @@ function gear() {
     }).join(''));
 }
 function skillList() {
-  return `<p>${state.points} points available</p>` + skills.map((s,i) =>
-    `<div class="row entry skill"><div>${s}<small>${effects[i]}</small></div><b>${state.skills[i]}/10</b>
-    ${state.points && state.skills[i] < 10 ? button('spend','+','',i) : ''}</div>`).join('');
+  return `<strong>${state.points} point${state.points === 1 ? '' : 's'} available</strong>` + skillRows(state.skills,state.points,false);
 }
 function board() {
   return `<h3>Scoreboard</h3>` + state.common.roster.map(h => `<div class="member"><b class="team${h.team}">${safe(h.name)}</b>
@@ -257,18 +288,21 @@ function action(op, value) {
     case 'settings-save':
       if ($('seed').reportValidity()) send('settings',{seed:Number($('seed').value)});
       break;
+    case 'clear-build':
+      draft.fill(0); $('preset').value = ''; allocation(); break;
     case 'plus': case 'minus':
+      $('preset').value = '';
       if (op === 'plus' && draft.reduce((a,b)=>a+b) < 20 && draft[n] < 10) draft[n]++;
       if (op === 'minus' && draft[n] > 0) draft[n]--;
       allocation(); break;
     case 'ready':
-      if (!state.common.roster.find(h=>h.id === id).ready) send('build', {skills:draft,text:selectedWeapon});
+      if (!state.common.roster.find(h=>h.id === id).ready) send('build', {skills:draft});
       send('ready'); break;
     case 'build':
-      show('build','Construction',`<p>Place on clear ground within 6 units. Use wood from your Hall.</p>` +
-        button('place','Wall · 6 wood','','Wall') + button('place','Warehouse · 16 wood · +40 storage','','Store') +
-        button('place','Turret · 25 wood','','Turret')); break;
-    case 'place': building = value; pointer = null; dialog.close(); break;
+      if (!state.bank || !me.hp || me.mounted || me.machine || state.layer !== 0) { toast('Build on foot on the surface.'); break; }
+      show('build','Construction',`<p>From Town Hall storage · place within 6 units on clear ground.</p><div id="catalog" class="catalog"></div>`);
+      updateCatalog(); break;
+    case 'place': building = value; pointer = wallStart = null; dialog.close(); break;
     case 'gear': gear(); break;
     case 'skills': show('skills','Skills',`<div id="skillList">${skillList()}</div>`); break;
     case 'spend': send('skill',{n}); break;
@@ -278,18 +312,55 @@ function action(op, value) {
       send('equip',{n:slot,id:index}); dialog.close(); break;
     }
     case 'chart':
-      show('chart','Atlas',`<canvas id="atlas" width="700" height="700"></canvas><p>Current layer · gold diamonds mark sites. Find a cave or incline to change layers.</p>`);
+      show('chart','Atlas',`<canvas id="atlas" width="700" height="700"></canvas><p>Gold markers are team discoveries. Dim terrain is explored; dark terrain is unknown.</p>`);
       drawMap($('atlas'),true); break;
+    case 'layer': surveyLayer = n; drawMap($('atlas'),true); break;
     case 'use': send('use',{id:chosen,text:value}); dialog.close(); break;
   }
+}
+function updateCatalog() {
+  const el = $('catalog');
+  if (!el || !dialog.open) return;
+  const view = dialog.dataset.view;
+  const site = state.things.find(e=>e.id===chosen);
+  if (!me.hp || view !== 'build' && (!site || Math.hypot(site.x-me.x,site.y-me.y)>3)) { dialog.close(); return; }
+  const smith = view === 'smith';
+  const available = smith ? Object.fromEntries(Object.entries(recipes.smith).filter(([w])=>!state.weapons.includes(w))) :
+    view === 'build' ? recipes.buildings : recipes.machines;
+  const html = view === 'workshop' && site.order ?
+    `<div>${site.order} · ${Math.floor(100*site.work/site.duration)}%${meter(site.work,site.duration)}
+      <small>${site.work===site.duration ? 'Clear the exit to deploy.' : 'Stand together nearby to speed up production.'}</small></div>` :
+    recipeCards(available,smith ? state.cargo : state.bank,view === 'build' ? 'place':'use');
+  if (el.dataset.content !== html) { el.innerHTML = html; el.dataset.content = html; }
+}
+function openSurvey() {
+  surveyLayer = 0;
+  show('survey','Overlook',`<div class="row">${['Underworld','Wildlands','Highlands'].map((s,i)=>button('layer',s,'small',i-1)).join('')}</div>
+    <canvas id="atlas" width="800" height="800"></canvas><p>Click to ping your team. You are exposed. Moving or taking damage ends the survey.</p>`);
+  $('atlas').onclick = e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    send('ping',{n:surveyLayer,x:96*(e.clientX-r.left)/r.width,y:96*(e.clientY-r.top)/r.height});
+  };
+}
+const isWall = () => building === 'Wall' || building === 'Stone wall';
+function placement(x,y) {
+  const p = scene.point(x,y);
+  if (isWall() && wallStart && Math.hypot(p.x-wallStart.x,p.z-wallStart.z) < .45) return wallStart;
+  if (isWall()) {
+    const join = state.things.find(e=>e.team===me.team && ['Wall','Stone wall','Gate'].includes(e.kind) && Math.hypot(e.x-p.x,e.y-p.z)<.7);
+    if (join) return {x:join.x,z:join.y,existing:true};
+  }
+  return p;
 }
 document.addEventListener('click', e => {
   enableAudio(preferences);
   const btn = e.target.closest('button[data-action]');
   if (btn) { sound('click'); action(btn.dataset.action, btn.dataset.n); }
   else if (e.target === $('world') && building && isGame()) {
-    const p = scene.point(e.clientX,e.clientY);
-    send('place',{text:building,x:p.x,y:p.z}); building = null;
+    const p = placement(e.clientX,e.clientY);
+    if (isWall() && !wallStart) { wallStart = p; return; }
+    send('place',{text:building,x:p.x,y:p.z,n:wallStart ? 1:0,ax:wallStart?.x,ay:wallStart?.z});
+    building = wallStart = null;
   }
 });
 addEventListener('pointermove', e => { if (building) pointer = [e.clientX,e.clientY]; });
@@ -299,19 +370,24 @@ const seconds = until => Math.max(0, Math.ceil((until - state.common.time) / 20)
 const teamColor = ['#78beff','#ffda6c','#ff735c'];
 const actions = {
   Tree:'Chop wood', Ore:'Mine ore', Crystal:'Mine crystal', Bloom:'Forage', Mushroom:'Forage', Berry:'Forage',
-  Loot:'Pick up loot', Sawmill:'Take lumber', Book:'Read the forbidden book', Blacksmith:'Learn Heavy strike',
+  Loot:'Pick up loot', Sawmill:'Take lumber', Book:'Read the forbidden book', Blacksmith:'Visit Blacksmith',
+  Workshop:'Open Workshop', Ram:'Operate ram', Catapult:'Operate catapult', Farm:'Harvest food', Overlook:'Survey the world',
   Forge:'Forge sword · 4 carried ore', Shrine:'Learn Sanctuary', Grove:'Choose a grove reward',
   Spring:'Bless your horse', Watchtower:'Reveal the area', Collapse:'Clear rubble', Hall:'Deposit cargo'
 };
 function nearby() {
   if (state.team === 2 || me.wet || !me.hp) return null;
+  if (me.machine) return {id:0,text:`Leave ${me.machine}`};
   if (me.mounted) return {id:0, text:'Dismount'};
   return state.things.map(e => {
     let text = actions[e.kind];
+    if (e.team >= 0 && e.team !== me.team) return null;
+    if (e.rider || e.readyAt > state.common.time) return null;
+    if (e.kind === 'Farm') text += ` · ${e.food}/12`;
     if (e.kind === 'Hall' && (e.team !== me.team || !e.hp)) return null;
     if (e.kind === 'Hall' && !state.cargo.some(Boolean) && state.bank[2]) text = 'Eat provisions';
     if (e.kind === 'Horse') text = e.team === -1 ? 'Tame horse' : e.team === me.team ? 'Mount horse' : '';
-    const distance = Math.hypot(e.x - me.x, e.y - me.y) - (e.kind === 'Hall' ? 1.9 : .5);
+    const distance = Math.hypot(e.x - me.x, e.y - me.y) - (e.kind === 'Hall' ? 1.9 : ['Workshop','Farm'].includes(e.kind) ? 1 : .5);
     if (!text || distance > 2) return null;
     return {...e, distance, text};
   }).filter(Boolean).sort((a,b) => a.distance - b.distance)[0];
@@ -319,7 +395,14 @@ function nearby() {
 function interact() {
   if (!near) return;
   chosen = near.id;
-  if (near.kind === 'Book') {
+  if (near.kind === 'Blacksmith') {
+    show('smith','Blacksmith',`<p>Craft with materials in your pack. Weapons stay with you after respawning.</p>
+      <div id="catalog" class="catalog"></div>${state.moves.includes('Heavy strike') ? '<p>Heavy strike learned</p>' : button('use','Learn Heavy strike · Free','primary','Heavy strike')}`);
+    updateCatalog();
+  } else if (near.kind === 'Workshop') {
+    show('workshop','Workshop','<p>Spend shared Town Hall resources. Operate a finished machine with E.</p><div id="catalog" class="catalog"></div>');
+    updateCatalog();
+  } else if (near.kind === 'Book') {
     const named = state.common.tutorial === 3;
     show('book','Break your oath?', `<p>You abandon ${teamName(me.team)}, drop your pack and gain fire magic, flight and sight of every hero.
       ${named ? 'You become Cursed. ' : ''}Destroy both Halls and survive the final hunt. You have one life. After death you can only bless former allies.</p>
@@ -330,10 +413,16 @@ function interact() {
 }
 function input() {
   if (!isGame() || phase === 'end' || !me?.hp || state.ghost) return;
-  const down = name => Number(held.has(preferences.keys[name]));
+  const down = name => Number(held.has(preferences.keys[name]) ||
+    name === 'sprint' && held.has('ShiftRight') && inputAction('ShiftRight') === 'sprint');
   send('input',{x:down('right')-down('left'), y:down('down')-down('up'), ax:down('east')-down('west'),
-    ay:down('south')-down('north'), attack:!!down('attack')});
+    ay:down('south')-down('north'), attack:!!down('attack'), sprint:!!down('sprint')});
   nextInput = performance.now() + 150;
+}
+function inputAction(code) {
+  const action = Object.keys(defaults).find(k => preferences.keys[k] === code);
+  if (!action && code === 'ShiftRight' && preferences.keys.sprint === 'ShiftLeft') return 'sprint';
+  return action;
 }
 addEventListener('keydown', e => {
   if (binding) {
@@ -345,9 +434,13 @@ addEventListener('keydown', e => {
     }
     binding = ''; keymap(); return;
   }
-  if (!isGame() || phase === 'end' || dialog.open) return;
-  if (e.code === 'Escape') { if (building) building = null; else settings(); return; }
-  const op = Object.keys(defaults).find(k => preferences.keys[k] === e.code);
+  if (!isGame() || phase === 'end') return;
+  const op = inputAction(e.code);
+  if (dialog.open) {
+    if (dialog.dataset.view !== 'survey' || !['up','down','left','right'].includes(op)) return;
+    dialog.close();
+  }
+  if (e.code === 'Escape') { if (building) building = wallStart = null; else settings(); return; }
   if (!op) return;
   e.preventDefault();
   if (e.repeat) return;
@@ -380,19 +473,43 @@ addEventListener('blur', () => { aiming = null; held.clear(); $('board').hidden 
 
 const atlas = document.createElement('canvas');
 atlas.width = atlas.height = 96;
+const surveyed = document.createElement('canvas'), fog = document.createElement('canvas');
+surveyed.width = surveyed.height = fog.width = fog.height = 96;
+let lastMask;
 function drawMap(el, large) {
   const ctx = el.getContext('2d'), size = el.width, unit = size/96;
-  if (state.map) {
-    const g = atlas.getContext('2d');
-    state.map.forEach((row,y) => [...row].forEach((cell,x) => {
-      g.fillStyle = cell === '#' ? (state.layer === 0 ? '#848a90' : '#0f2025') : cell === '~' ? '#4586a2' : state.layer === -1 ? '#625267' : '#405b42';
+  const survey = large && dialog.dataset.view === 'survey' && state.watching;
+  const level = survey ? surveyLayer : state.layer, terrain = survey ? surveyed : atlas;
+  const rows = survey ? surveyMaps[level] : state.map;
+  if (rows && (!survey || surveyed.dataset.layer !== `${state.common.id}:${level}`)) {
+    const g = terrain.getContext('2d');
+    terrain.dataset.layer = `${state.common.id}:${level}`;
+    rows.forEach((row,y) => [...row].forEach((cell,x) => {
+      g.fillStyle = cell === '#' ? (level === 0 ? '#848a90' : '#0f2025') : cell === '~' ? '#4586a2' : level === -1 ? '#625267' : '#405b42';
       g.fillRect(x,y,1,1);
     }));
   }
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(atlas,0,0,size,size);
+  ctx.drawImage(terrain,0,0,size,size);
+  if (!survey && !state.common.tutorial) {
+    if (lastMask !== state.explored) {
+      lastMask = state.explored;
+      const bytes = atob(lastMask), g = fog.getContext('2d');
+      g.fillStyle = '#071414'; g.fillRect(0,0,96,96);
+      for (let i=0;i<96*96;i++) if (bytes.charCodeAt(i>>3) & (1<<(i%8))) g.clearRect(i%96,Math.floor(i/96),1,1);
+    }
+    ctx.fillStyle = '#07141488'; ctx.fillRect(0,0,size,size);
+    ctx.drawImage(fog,0,0,size,size);
+    ctx.save(); ctx.beginPath();
+    for (const s of state.visionSources) {
+      ctx.moveTo((s.x+s.radius)*unit,s.y*unit);
+      ctx.arc(s.x*unit,s.y*unit,s.radius*unit,0,Math.PI*2);
+    }
+    ctx.clip(); ctx.drawImage(atlas,0,0,size,size); ctx.restore();
+  }
   ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center';
-  for (const e of [...state.sites, ...(state.layer === 0 ? state.halls : [])]) {
+  for (const e of [...state.sites, ...(level === 0 ? state.halls : [])]) {
+    if (e.layer !== level) continue;
     ctx.fillStyle = e.kind === 'Hall' ? teamColor[e.team] : e.kind === 'Book' ? '#ff5951' : '#f3cf7b';
     const x = e.x*unit, y = e.y*unit, r = e.kind === 'Hall' ? 11 : 6;
     ctx.fillRect(x-r,y-r,r*2,r*2);
@@ -402,17 +519,35 @@ function drawMap(el, large) {
     }
   }
   for (const h of state.heroes) {
-    if (!h.hp) continue;
+    if (!h.hp || h.layer !== level && (survey || !h.watching && state.team !== 2)) continue;
     ctx.beginPath(); ctx.arc(h.x*unit,h.y*unit,8,0,Math.PI*2);
     ctx.strokeStyle = h.id === id ? 'white' : '#11201d'; ctx.lineWidth = 4; ctx.stroke();
     ctx.fillStyle = teamColor[h.team];
-    if (h.layer === state.layer) ctx.fill();
+    if (h.layer === level) ctx.fill();
     else { ctx.strokeStyle = ctx.fillStyle; ctx.stroke(); }
+    if (survey) {
+      ctx.strokeStyle = '#0a1619';
+      ctx.strokeText(h.name,h.x*unit,h.y*unit-12); ctx.fillText(h.name,h.x*unit,h.y*unit-12);
+    }
+  }
+  if (state.ping?.layer === level) {
+    const x = state.ping.x*unit, y = state.ping.y*unit;
+    ctx.beginPath(); ctx.arc(x,y,12+state.common.time%10,0,2*Math.PI);
+    ctx.strokeStyle = '#ff9950'; ctx.lineWidth = 4; ctx.stroke();
+  }
+  if (survey) {
+    for (const b of dialog.querySelectorAll('[data-action=layer]')) b.classList.toggle('primary',Number(b.dataset.n)===level);
   }
 }
 function hud() {
   const c = state.common, cursed = me.team === 2, alive = me.hp > 0;
   $('hud').classList.toggle('cursed',cursed);
+  $('pack').hidden = $('storage').hidden = cursed;
+  if (!cursed) {
+    $('pack').innerHTML = inventory('Backpack',state.cargo,state.packSize);
+    $('storage').innerHTML = inventory('Town Hall',state.bank,state.capacity);
+  }
+  updateCatalog();
   $('tools').querySelector('[data-action=build]').hidden = cursed;
   $('tools').querySelector('[data-action=skills]').textContent = `Skills (${state.points})`;
   $('top').innerHTML = `<div class="row"><b class="team0">Blue ${Math.ceil(state.halls[0].hp)}</b><strong>${clock(c.time)}</strong>
@@ -426,26 +561,29 @@ function hud() {
     $('skillList').innerHTML = skillList();
     $('skillList').dataset.stamp = state.points;
   }
-  const objective = phase === 'hunt' ? cursed ? 'Survive until time runs out!' : 'Both teams: defeat the remaining betrayers!' :
+  const objective = me.machine ? (me.machine === 'Ram' ? 'Aim at a nearby structure and hold Space.' : 'Stop 5–14 units away. Aim and hold Space.') :
+    phase === 'hunt' ? cursed ? 'Survive until time runs out!' : 'Both teams: defeat the remaining betrayers!' :
     state.ghost ? 'Bless your former allies.' : cursed ? `Burn both Halls. Hold ${key('slot2')} to aim Inferno.` :
     state.cargo.some(Boolean) ? 'Return cargo to your Hall before you fall.' : 'Chop trees for wood. Spend stored wood on defenses.';
   $('guide').innerHTML = roundHelp ? `<strong>${objective}</strong><br>` +
-    (c.tutorial ? safe(chapters[c.tutorial-1][1]) : `Move ${['up','left','down','right'].map(key).join('')} · Aim ${key('north')}/${key('south')}/${key('west')}/${key('east')}<br>Attack ${key('attack')} · Interact ${key('interact')} · Scores ${key('scoreboard')} · Chat ${key('chat')}`) : '';
+    (c.tutorial ? safe(chapters[c.tutorial-1][1]) : `Move ${['up','left','down','right'].map(key).join('')} · Sprint ${key('sprint')} · Aim ${key('north')}/${key('south')}/${key('west')}/${key('east')}<br>Attack ${key('attack')} · Interact ${key('interact')} · Scores ${key('scoreboard')} · Chat ${key('chat')}`) : '';
   $('log').innerHTML = c.feed.slice(-4).map(line=>`<div>${safe(line)}</div>`).join('');
   if ($('history')) $('history').innerHTML = c.feed.map(line=>`<div>${safe(line)}</div>`).join('');
   near = nearby();
-  const hint = building ? `Click to place ${building} · Esc to cancel` : state.ghost ? 'Ghost · bless your former allies' :
+  const hint = building ? `${isWall() ? wallStart ? 'Click end · same spot for one segment' : 'Click wall start' : `Click to place ${building}`} · Esc to cancel` : state.ghost ? 'Ghost · bless your former allies' :
     !alive ? `Respawn in ${seconds(state.respawn)}s` : me.wet ? 'Swimming · cannot attack' :
-      near && state.nextUse > c.time ? 'Working...' : near ? `${key('interact')} · ${near.text}` : state.watching ? 'Overlook · your location is exposed' :
+      near ? `${key('interact')} · ${near.text}` : state.watching ? 'Overlook · your location is exposed' :
       state.charge >= 40 ? 'Mounted charge ready' : '';
-  $('prompt').textContent = [state.notice,hint].filter(Boolean).join('   /   ');
-  const slots = [me.weapon,...state.moves.slice(0,4)].map((move,i) =>
-    `<div class="slot"><kbd>${key(i ? `slot${i}` : 'attack')}</kbd>${move}${seconds(state.cool[i]) ? ` ${seconds(state.cool[i])}s` : ''}</div>`).join('');
+  const ping = state.ping ? `${state.ping.name} pinged ${['Underworld','Wildlands','Highlands'][state.ping.layer+1]}` : '';
+  $('prompt').textContent = [ping,state.notice,hint].filter(Boolean).join('   /   ');
+  if (near?.full > 1 && state.nextUse > c.time) $('prompt').insertAdjacentHTML('beforeend',meter(12+c.time-state.nextUse,12));
+  const slots = (me.machine ? [me.machine] : [me.weapon,...state.moves.slice(0,4)]).map((move,i) =>
+    `<div class="slot"><kbd>${key(i ? `slot${i}` : 'attack')}</kbd>${move}${i && seconds(state.cool[i]) ? ` ${seconds(state.cool[i])}s` : ''}</div>`).join('');
   const html = state.ghost ? (seconds(state.bless) ? `Blessing · ${seconds(state.bless)}s` :
     c.roster.filter(h=>h.team === state.home && h.alive).map(h=>button('bless',`Bless ${h.name}`,'',h.id)).join('') || 'No living allies') :
     `<div class="row"><b class="team${me.team}">${safe(me.name)}</b><b>${Math.ceil(me.hp)} / ${me.max} HP ${me.shield ? `+${Math.ceil(me.shield)}` : ''}</b></div>
-    <div class="health"><div style="width:${me.hp / me.max * 100}%"></div></div><div class="row">${slots}</div>` +
-    (cursed ? 'One life · all heroes revealed' : `<small>Wood / ore / food · Pack ${state.cargo.join('/')} · Hall ${state.bank.join('/')} (${state.capacity} cap)</small>`);
+    ${meter(me.hp,me.max,'health')}<div class="energy"><small>Stamina</small>${meter(state.stamina,100,'stamina')}<small>${Math.ceil(state.stamina)}</small></div><div class="row wrap">${slots}</div>` +
+    (cursed ? 'One life · all heroes revealed' : '');
   if ($('belt').dataset.html !== html) { $('belt').innerHTML = html; $('belt').dataset.html = html; }
 }
 
@@ -463,9 +601,20 @@ function drawLabels() {
   if (building) {
     zone(me.x,me.y,6,'#ffeebb');
     if (pointer) {
-      const pos = scene.point(...pointer);
+      const pos = placement(...pointer);
       const inRange = Math.hypot(me.x-pos.x,me.y-pos.z) <= 6;
-      zone(pos.x,pos.z,1,inRange ? '#cdff9a' : '#ff5252');
+      const a = wallStart || pos, steps = Math.ceil(Math.hypot(a.x-pos.x,a.z-pos.z)/2);
+      const units = steps+1-Number(!!a.existing)-Number(steps>0 && !!pos.existing);
+      const cost = recipes.buildings[building], wood = cost.wood*units, ore = cost.ore*units;
+      const ok = inRange && wood<=state.bank[0] && ore<=state.bank[1];
+      for (let i=0;i<=steps;i++) {
+        const t = i/Math.max(1,steps);
+        zone(a.x+(pos.x-a.x)*t,a.z+(pos.z-a.z)*t,1,ok ? '#cdff9a' : '#ff5252');
+      }
+      ctx.font = 'bold 14px system-ui'; ctx.textAlign = 'center';
+      ctx.fillStyle = '#071414'; ctx.fillRect(pointer[0]-105,pointer[1]-48,210,26);
+      ctx.fillStyle = ok ? '#cdff9a' : '#ff9284';
+      ctx.fillText(`${units} × ${building} · ${wood} wood · ${ore} ore`,pointer[0],pointer[1]-30);
     }
   }
   if (aiming) zone(me.x + me.ax*infernoRange(),me.y + me.ay*infernoRange(),3,'#ff7337');
@@ -475,12 +624,17 @@ function drawLabels() {
     if (e.layer != null && e.layer !== state.layer || e.kind && !sites.has(e.id) && !e.max || !e.kind && !e.hp) continue;
     const [x,y] = scene.project(e.x,e.y,e.kind === 'Hall' ? 5 : e.mounted || e.flying ? 3.4 : 2.3);
     if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
-    const label = e.name || e.kind;
+    const label = e.name || e.order || e.kind;
     ctx.strokeStyle = '#132120'; ctx.strokeText(label,x,y);
     ctx.fillStyle = teamColor[e.team] || '#ffe4a4'; ctx.fillText(label,x,y);
     if (e.max) {
       ctx.fillStyle = '#142225'; ctx.fillRect(x-22,y+4,44,5);
       ctx.fillStyle = teamColor[e.team] || '#e18555'; ctx.fillRect(x-21,y+5,42*e.hp/e.max,3);
+    }
+    if (e.readyAt > state.common.time || e.order) {
+      const progress = e.order ? e.work/e.duration : (state.common.time-e.started)/(e.readyAt-e.started);
+      ctx.fillStyle = '#142225'; ctx.fillRect(x-32,y+11,64,7);
+      ctx.fillStyle = '#ffca75'; ctx.fillRect(x-31,y+12,62*progress,5);
     }
   }
 }

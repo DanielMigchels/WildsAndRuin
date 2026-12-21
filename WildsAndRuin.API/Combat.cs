@@ -7,10 +7,10 @@ public sealed partial class Match
     record Arm(int Damage, int Interval, float Reach, float Speed);
     static readonly Dictionary<string, Arm> Arms = new()
     {
-        ["Knife"] = new(15, 11, .8f, 6.6f), ["Stalker's knife"] = new(18, 13, .8f, 6.6f),
-        ["Sword"] = new(25, 18, 1.3f, 6), ["Forged sword"] = new(30, 22, 1.3f, 6),
-        ["Long axe"] = new(40, 30, 1.8f, 5.4f), ["Ruin axe"] = new(48, 36, 1.8f, 5.4f),
-        ["Bow"] = new(22, 21, 8, 5.7f), ["Grove bow"] = new(26, 26, 8, 5.7f),
+        ["Knife"] = new(12, 6, .8f, 6), ["Stalker's knife"] = new(18, 7, .8f, 6.6f),
+        ["Sword"] = new(24, 11, 1.3f, 6), ["Forged sword"] = new(30, 12, 1.3f, 6),
+        ["Long axe"] = new(48, 23, 1.8f, 5.4f), ["Ruin axe"] = new(56, 24, 1.8f, 5.4f),
+        ["Bow"] = new(22, 16, 8, 5.7f), ["Grove bow"] = new(26, 16, 8, 5.7f),
         ["Ember bolt"] = new(30, 18, 8, 6)
     };
     sealed class Shot(Hero owner, float damage, bool fireball)
@@ -42,6 +42,7 @@ public sealed partial class Match
         var arm = Arms[p.Weapon];
         p.Cool[0] = Time + arm.Interval;
         p.Swing = Time;
+        p.SwingLength = arm.Interval;
         if (arm.Reach == 8) shots.Add(new(p, p.Damage(arm.Damage), false));
         else
         {
@@ -88,6 +89,8 @@ public sealed partial class Match
             default: return;
         }
         p.Swing = Time;
+        p.SwingLength = 8;
+        p.Sprint = p.Sprinting = p.Watching = false;
         p.Cool[slot] = Time + seconds * Hz;
     }
 
@@ -117,7 +120,7 @@ public sealed partial class Match
                     ally.Heal(8);
             if (age >= (z.Fire ? 5 : 4) * Hz) zones.Remove(z);
         }
-        foreach (var e in World.Things.Where(t => (t.Kind is "Den" or "Demon" or "Turret") && t.Next <= Time).ToArray())
+        foreach (var e in World.Things.Where(t => (t.Kind is "Den" or "Demon" or "Turret") && t.Next <= Time && t.ReadyAt <= Time).ToArray())
         {
             var closest = Players.Where(h => h.Alive && h.Team != e.Team && h.Distance(e) <= (e.Kind == "Turret" ? 7 : 9))
                 .MinBy(h => h.Distance(e));
@@ -130,6 +133,7 @@ public sealed partial class Match
     void Hit(Entity e, float damage, Hero? attacker)
     {
         if (!e.Alive || Phase == "end") return;
+        if (e is Hero observer) observer.Watching = false;
         if (e is Hero h && h.Shield > 0)
         {
             var absorbed = Math.Min(h.Shield, damage);
@@ -149,7 +153,7 @@ public sealed partial class Match
         World.Things.Remove(e);
         e.Count = 0;
         if (e.Kind == "Store") ClampStorage(e.Team);
-        if (e.Kind == "Horse" && Players.Find(p => p.Mount == e) is { } rider) Dismount(rider);
+        if ((e.Kind == "Horse" || e.Machine) && Players.Find(p => p.Mount == e) is { } rider) Dismount(rider);
         if (attacker == null || attacker.Cursed || attacker.Ghost) return;
         if (e.Kind == "Den")
         {

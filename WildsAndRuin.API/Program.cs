@@ -8,8 +8,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton<GameService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<GameService>());
 var app = builder.Build();
+var clientFiles = new StaticFileOptions
+{
+    OnPrepareResponse = file => file.Context.Response.Headers.CacheControl = "no-store"
+};
 app.UseDefaultFiles();
-app.UseStaticFiles();
+app.UseStaticFiles(clientFiles);
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
 app.MapGet("/health", () => Results.Ok());
 app.Map("/play", async (HttpContext context, GameService games) =>
@@ -25,13 +29,14 @@ app.Map("/play", async (HttpContext context, GameService games) =>
     using var socket = await context.WebSockets.AcceptWebSocketAsync();
     await games.Connect(socket, context.RequestAborted);
 });
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html", clientFiles);
 app.Run();
 
 namespace WildsAndRuin
 {
     public record Command(string? Op, string? Text = null, int Id = 0, int N = 0, int Seed = 0,
-        float X = 0, float Y = 0, float Ax = 0, float Ay = 0, bool Attack = false, int[]? Skills = null);
+        float X = 0, float Y = 0, float Ax = 0, float Ay = 0, bool Attack = false, int[]? Skills = null,
+        bool Sprint = false);
 
     sealed class Peer
     {
@@ -39,6 +44,7 @@ namespace WildsAndRuin
         public readonly Channel<byte[]> Out = Channel.CreateBounded<byte[]>(32);
         public Match? Room;
         public int? Layer;
+        public bool Surveying;
         public string? Error;
         public long NextChat;
     }
@@ -120,6 +126,7 @@ namespace WildsAndRuin
             if (!room.Players.Any(h => !h.Bot)) rooms.Remove(room);
             peer.Room = null;
             peer.Layer = null;
+            peer.Surveying = false;
             peer.Hero.Reset();
         }
 
@@ -184,7 +191,8 @@ namespace WildsAndRuin
                         }
                         else
                         {
-                            data = m.View(p, peer.Layer != p.Layer);
+                            data = m.View(p, peer.Layer != p.Layer, !peer.Surveying);
+                            peer.Surveying = p.Watching;
                             peer.Layer = m.Phase == "lobby" ? null : p.Layer;
                         }
                         var bytes = JsonSerializer.SerializeToUtf8Bytes(new { id = p.Id, error = peer.Error, data }, Json);

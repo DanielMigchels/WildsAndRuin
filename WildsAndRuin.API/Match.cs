@@ -60,10 +60,9 @@ public sealed partial class Match(int id, int seed, int tutorial = 0)
         if (c.Op == "ready") { p.Ready = !p.Ready; return null; }
         if (c.Op == "build" && c.Skills is { Length: 7 } skills)
         {
-            if (skills.Any(n => n is < 0 or > 10) || skills.Sum() > 20 || !p.Weapons.Contains(c.Text ?? ""))
+            if (skills.Any(n => n is < 0 or > 10) || skills.Sum() > 20)
                 return "Spend at most 20 points, up to 10 per skill.";
             p.Skills = skills;
-            p.Weapon = c.Text!;
             p.Ready = false;
             return null;
         }
@@ -116,6 +115,7 @@ public sealed partial class Match(int id, int seed, int tutorial = 0)
             p.Points = 20 - p.Skills.Sum();
             Spawn(p);
         }
+        Explore();
         Say("Defend your Hall. Break theirs.");
     }
 
@@ -128,6 +128,8 @@ public sealed partial class Match(int id, int seed, int tutorial = 0)
         p.Aim = Vector2.Normalize(new Vector2(p.Home == 0 ? 1 : -1));
         p.Hp = p.Max = 150 + 15 * p.Skills[0];
         p.Respawn = 0;
+        p.Stamina = 100;
+        p.Sprint = p.Sprinting = p.Exhausted = p.Watching = false;
         p.Move = default;
         p.AtGate = p.Tap = p.Attack = false;
     }
@@ -171,12 +173,21 @@ public sealed partial class Match(int id, int seed, int tutorial = 0)
             }
             return;
         }
-        if (!p.Alive) return;
+        if (c.Op == "skill" && p.Points > 0 && c.N is >= 0 and < 7 && p.Skills[c.N] < 10)
+        {
+            p.Points--;
+            p.Skills[c.N]++;
+            if (p.Alive && c.N == 0) { p.Max += 15; p.Heal(15); }
+            return;
+        }
+        if (!p.Alive || p.Mount is { Machine: true } && c.Op is not ("input" or "use")) return;
         switch (c.Op)
         {
             case "input":
                 if (Math.Abs(c.X) > 1 || Math.Abs(c.Y) > 1 || Math.Abs(c.Ax) > 1 || Math.Abs(c.Ay) > 1) return;
                 p.Move = Direction(c.X, c.Y);
+                p.Sprint = c.Sprint;
+                if (p.Move != default || c.Attack) p.Watching = false;
                 var aim = Direction(c.Ax, c.Ay);
                 if (aim != default) p.Aim = aim;
                 else if (p.Move != default) p.Aim = p.Move;
@@ -184,13 +195,13 @@ public sealed partial class Match(int id, int seed, int tutorial = 0)
                 p.Tap |= c.Attack && !p.Attack;
                 p.Attack = c.Attack;
                 break;
-            case "use" when Time >= p.NextUse: Interact(p, c); break;
-            case "place" when !p.Cursed: Build(p, c); break;
-            case "skill" when p.Points > 0 && c.N is >= 0 and < 7 && p.Skills[c.N] < 10:
-                p.Points--;
-                p.Skills[c.N]++;
-                if (c.N == 0) { p.Max += 15; p.Heal(15); }
+            case "survey-end": p.Watching = false; break;
+            case "ping" when p.Watching && p.NextPing <= Time && c.N is >= -1 and <= 1 && World.Inside(new(c.X, c.Y)):
+                pings[p.Team] = new(c.X, c.Y, c.N, Time + 8 * Hz, p.Name);
+                p.NextPing = Time + Hz;
                 break;
+            case "use": Interact(p, c); break;
+            case "place" when !p.Cursed: Build(p, c); break;
             case "cast" when c.N is >= 1 and <= 4: Cast(p, c.N, Math.Clamp(c.X, 1, 8)); break;
             case "equip" when !p.Cursed && c.N is >= 0 and < 4 && c.Id >= 4 && c.Id < p.Moves.Count:
                 if (p.Cool[c.N + 1] <= Time)
@@ -216,7 +227,7 @@ public sealed partial class Match(int id, int seed, int tutorial = 0)
         var dest = p.Pos + step;
         if (World.Tile(dest, p.Layer) == '#' && p.Fly <= Time || p.Fly > Time && !World.Inside(dest) ||
             p.Mount != null && World.Tile(dest, p.Layer) == '~') return;
-        if (p.Fly <= Time && World.Things.Any(e => e.Solid && e.Layer == p.Layer &&
+        if (p.Fly <= Time && World.Things.Any(e => e.Solid && e.Layer == p.Layer && !(e.Kind == "Gate" && e.Team == p.Team) &&
             Vector2.Distance(e.Pos, dest) < e.Radius + .25f)) return;
         p.Pos = dest;
         if (p.Mount != null) p.Mount.Pos = p.Pos;
@@ -235,16 +246,31 @@ public sealed partial class Match(int id, int seed, int tutorial = 0)
         if (Phase is not ("play" or "hunt")) return;
         Time++;
         if (Phase == "hunt" && Time >= Deadline) { Finish("Betrayers win", 2); return; }
+        Production();
         foreach (var p in Players)
         {
             if (Phase == "end") return;
             if (p.Ghost) continue;
             if (!p.Alive) { if (Time >= p.Respawn) Spawn(p); continue; }
             if (p.Bot) Think(p);
-            if (Time - p.LastInput > 10) { p.Move = default; p.Attack = false; }
+            if (Time - p.LastInput > 10) { p.Move = default; p.Attack = p.Sprint = false; }
             if (p.Ward <= Time) p.Shield = 0;
             if (p.Fly == Time) p.Pos = p.Landing;
-            var speed = p.Fly > Time ? 9 : p.Mount != null ? 9 : Wet(p) ? 3 : Arms[p.Weapon].Speed;
+            var speed = p.Fly > Time ? 9 : p.Mount is { Machine: true } ? 3 : p.Mount != null ? 9 : Wet(p) ? 3 : Arms[p.Weapon].Speed;
+            p.Sprinting = p.Sprint && !p.Exhausted && p.Stamina >= 1 && p.Move != default && !p.Attack && !p.Tap &&
+                p.Cool[0] <= Time && p.Mount == null && !Wet(p) && p.Fly <= Time;
+            if (p.Sprinting)
+            {
+                speed *= 1.35f;
+                p.Stamina -= 20f / Hz;
+                p.Exhausted = p.Stamina < 1;
+                p.RecoverAt = Time + Hz;
+            }
+            else if (Time > p.RecoverAt)
+            {
+                p.Stamina = Math.Min(100, p.Stamina + 15f / Hz);
+                if (p.Stamina >= 20) p.Exhausted = false;
+            }
             var before = p.Pos;
             if (p.Move != default)
             {
@@ -253,14 +279,20 @@ public sealed partial class Match(int id, int seed, int tutorial = 0)
             }
             if (p.Fly > Time && World.Tile(p.Pos, p.Layer) != '#' &&
                 !World.Things.Any(e => e.Solid && e.Distance(p) < e.Radius + .3f)) p.Landing = p.Pos;
-            p.Charge = p.Mount != null && p.Pos != before ? Math.Min(40, p.Charge + 1) : 0;
-            p.Watching = World.Landmarks.Any(e => e.Kind == "Overlook" && e.Distance(p) <= 2);
-            if ((p.Tap || p.Attack) && p.Cool[0] <= Time && !Wet(p)) Basic(p);
+            p.Charge = p.Mount is { Machine: false } && p.Pos != before ? Math.Min(40, p.Charge + 1) : 0;
+            if (p.Watching && !World.Landmarks.Any(e => e.Kind == "Overlook" && e.Distance(p) <= 2.5f)) p.Watching = false;
+            if ((p.Tap || p.Attack) && p.Cool[0] <= Time && !Wet(p))
+            {
+                if (p.Mount is { Machine: true } machine) SiegeAttack(p, machine);
+                else Basic(p);
+            }
             p.Tap = false;
             if (!p.Cursed && Time % Hz == 0 && World.Halls[p.Team].Alive && World.Halls[p.Team].Distance(p) < 5)
                 p.Heal(10);
         }
+        if (Phase == "end") return;
         CombatTick();
+        if (Time % 2 == 0) Explore();
         if (Tutorial != 0 && Phase == "play" && Players.Count == 1)
         {
             var trainee = Players[0];
@@ -275,31 +307,38 @@ public sealed partial class Match(int id, int seed, int tutorial = 0)
         }
     }
 
-    public object View(Hero p, bool terrain)
+    public object View(Hero p, bool terrain, bool includeSurvey = true)
     {
         var roster = Players.Select(h => new { h.Id, h.Name, h.Team, h.Home, h.Ready, h.Ghost, h.Bot, h.Kills, h.Deaths, alive = h.Alive });
         var common = new { Id, Seed, Tutorial, Phase, Time, Deadline, Result, Winner, host = Host?.Id, roster, feed };
         if (Phase == "lobby") return new { phase = Phase, common, p.Skills, p.Weapon };
+        var team = p.Ghost ? p.Home : p.Team;
+        var vision = views[team];
         bool Visible(Hero h) => h == p || (p.Ghost ? h.Team == p.Home :
-            h.Team == p.Team || p.Cursed || p.Watching || h.Watching || h.Reveal > Time ||
-            h.Distance(p) <= (p.Sight > Time ? 32 : 10 + p.Skills[5]));
+            h.Team == p.Team || p.Cursed || p.Watching || h.Watching || h.Reveal > Time || vision.Sees(h));
         var heroes = Players.Where(h => h == p || h.Alive && Visible(h)).Select(h => new
         {
             h.Id, h.Name, h.Team, h.Layer, x = h.Pos.X, y = h.Pos.Y, ax = h.Aim.X, ay = h.Aim.Y,
-            h.Hp, h.Max, h.Weapon, h.Swing, h.Shield, mounted = h.Mount != null, flying = h.Fly > Time,
-            moving = h.Move != default, wet = Wet(h)
+            h.Hp, h.Max, h.Weapon, h.Swing, h.SwingLength, h.Shield, h.Sprinting, h.Watching,
+            mounted = h.Mount is { Machine: false }, machine = h.Mount is { Machine: true } ? h.Mount.Kind : null,
+            flying = h.Fly > Time, moving = h.Move != default, wet = Wet(h)
         });
         var bank = banks[p.Home];
         return new
         {
             phase = Phase, common, heroes, p.Layer, p.Team, p.Home, p.Ghost, p.Respawn, p.Bless, p.Skills, p.Points, p.Moves,
             p.Weapons, p.Weapon, p.Cool, p.Cargo, p.NextUse, p.Charge, p.Watching, p.Sight, p.Fly,
+            p.Stamina, packSize = PackSize,
+            recipes = terrain ? new { Buildings, Machines, Smith } : null,
+            explored = vision.Masks[p.Layer + 1], visionSources = vision.Sources.Where(s => s.Layer == p.Layer),
+            survey = p.Watching && includeSurvey ? World.Maps : null, ping = pings[team] is { } mark && mark.Until > Time ? mark : null,
             notice = Time < p.NoticeUntil ? p.Notice : "", bank = p.Team == 2 ? null : bank, capacity = Capacity(p.Home),
             halls = World.Halls.Select(e => e.Public()),
             map = terrain ? World.Maps[p.Layer] : null,
-            sites = World.Landmarks.Where(e => e.Layer == p.Layer && e.Count > 0 && (e.Kind != "Book" || Tutorial == 3)).Select(e => e.Public()),
-            things = World.Things.Where(e => e.Distance(p) < 23 && e.Rider == 0 &&
-                (e.Team < 0 || e.Team == p.Team || e.Kind == "Hall" || e.Distance(p) <= 10 + p.Skills[5]) &&
+            sites = World.Landmarks.Where(e => (e.Layer == p.Layer || p.Watching) && e.Count > 0 &&
+                (Tutorial > 0 || e.Kind != "Book" && vision.Known.Contains(e.Id))).Select(e => e.Public()),
+            things = World.Things.Where(e => e.Distance(p) < 23 && (e.Rider == 0 || e.Machine) &&
+                (e.Team == p.Team || e.Kind == "Hall" || !p.Ghost && vision.Sees(e)) &&
                 (e.Kind != "Mushroom" || p.Skills[1] >= 2) && (e.Kind != "Bloom" || p.Skills[1] >= 4))
                 .Select(e => e.Public()),
             effects = Effects(p)

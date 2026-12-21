@@ -6,7 +6,7 @@ Describe the proposed lobby, team match, skill progression, and Cursed faction r
 
 ### Requirement: Lobby and teams
 
-The game SHALL support internet sessions with Blue and Yellow teams, up to 6v6. A player SHALL be able to list joinable games, create a session, chat, and ready up. The creator SHALL be the host and control session settings, team assignments, and practice bots. Joined players MAY adjust basic personal session options. The host SHALL be able to configure the world seed. The Cursed limit is not a lobby setting: it is fixed by the server at two, capped to leave at least one defender per side, and never shown to players. A match SHALL start when every human player is ready; the roster MAY have one human, no opposing players, or contain only bots on one side. Account-free entry SHALL use a player ID and chosen in-game name.
+The game SHALL support online Blue and Yellow teams of up to six each. Players join by ID and chosen name without an account, list or create games, chat, adjust personal settings and ready up. The creator SHALL control the seed, teams, bots and match start. Starting requires all humans to be ready, but not opponents or humans on both teams.
 
 #### Scenario: Players ready up
 - **GIVEN** a lobby with players assigned to teams and required settings selected
@@ -21,7 +21,7 @@ The game SHALL support internet sessions with Blue and Yellow teams, up to 6v6. 
 
 ### Requirement: Hero and team objectives
 
-Each player SHALL control one hero. Regular players SHALL be able to gather, build, explore, fight other players, and pursue team objectives. Regular players SHALL be able to die and respawn repeatedly. The respawn delay and location are not yet specified; teams whose Town Hall has been destroyed SHALL not be able to deposit resources.
+Each player SHALL control one hero. Regular players SHALL be able to gather, build, explore, fight other players, and pursue team objectives. Regular players SHALL respawn after eight seconds at their original Hall; teams whose Town Hall has been destroyed SHALL not be able to deposit resources.
 
 #### Scenario: Regular team victory
 - **GIVEN** no Cursed player is active
@@ -37,18 +37,27 @@ Each player SHALL control one hero. Regular players SHALL be able to gather, bui
 
 ### Requirement: Practice bots
 
-The host SHALL be able to add up to six server-controlled bots per team, in a 12-player maximum, and remove them again in the lobby. Bots are always ready. A bot SHALL gather and deliver resources, build storage, fight foes it can see, retreat to heal, raid the enemy Town Hall after the opening minutes or once storage is full, and hunt heroes during the final hunt. Bots SHALL obey the same rules as human players and SHALL NOT become Cursed. A match SHALL continue while at least one human remains.
+The host SHALL be able to add and remove server-controlled bots within the team limits. Bots are always ready, follow human gameplay rules, and SHALL NOT become Cursed. They gather and deliver resources, build storage, fight visible foes, retreat to heal, raid after the opening minutes and hunt during the final hunt. Matches require at least one human.
 
 #### Scenario: Practice against bots
 - **GIVEN** the host adds bots to either team
 - **WHEN** the host readies and starts
 - **THEN** the bots play their team's role with the same skills, weapons, and movement rules as a human
 
+### Requirement: Coordinated assaults
+
+Bots SHALL divide gathering, defense and assault duties, collect wood and ore, build Workshops, craft and operate siege machines, escort operators and regroup for repeated assaults. A lone bot SHALL combine gathering, production and assault duties. Committed attackers SHALL prioritize structures over chasing distant players.
+
+#### Scenario: Break the 6v6 stalemate
+- **GIVEN** an idle host and eleven bots split evenly on seeds 7, 135 and 2024
+- **WHEN** each simulation runs for up to 40 minutes
+- **THEN** a siege machine participates, a Hall takes damage and the match reaches a victory, not merely a kill threshold
+
 ### Requirement: Match lifecycle
 
-A match SHALL progress from lobby readiness to world creation, play, and exactly one terminal result. At match start, each player SHALL receive a fresh match build with every skill at 0 and 20 skill points. Players MAY pre-allocate in the lobby, and any points left unspent SHALL carry into the match to be spent at any time. During play, players MAY gather and carry resources, deposit them at their Town Hall, build, acquire point-of-interest rewards, fight, die, and respawn. The server SHALL own the authoritative match state and determine the outcome from match events.
+A match SHALL progress from lobby readiness to world creation, play and exactly one server-determined result. Each player SHALL start with a fresh build, all skills at 0 and 20 points. Players MAY pre-allocate in the lobby; unspent points carry into play and can be spent at any time.
 
-The 20-point starting allocation is provisional. The minimum lobby size and team-balance rules, starting locations, respawn delay/location, and whether a replacement player may become Cursed after all active Cursed players are eliminated remain undecided. The match targets 20–40 minutes, but this is not a hard time limit; timeout behavior is undecided.
+The match targets 20–40 minutes, not a hard time limit.
 
 #### Scenario: Start a fresh match
 - **GIVEN** all lobby players are ready and the host starts the match
@@ -82,11 +91,12 @@ The 20-point starting allocation is provisional. The minimum lobby size and team
 
 ### Requirement: Skills and match progression
 
-Players SHALL distribute starting skill points and earn additional points by completing tasks. Players SHALL be able to allocate earned points among Health, Foraging, Woodcutting, Mining, Combat, Scouting, and Taming; each skill SHALL have a maximum level of 10. Skill progression SHALL reset between matches.
+Skills SHALL reset each match and cap at 10. Health raises maximum HP, Combat raises damage, Scouting extends vision and Taming speeds taming. Foraging, Woodcutting and Mining raise yield every two levels; Foraging and Mining also unlock resources. The server SHALL award one point per 12 units delivered or spent on personal crafting, retaining partial progress. Spending shared stock earns no duplicate credit.
 
-Health affects maximum health; Foraging affects visible forageables; Woodcutting affects lumber-gathering speed; Mining affects accessible ore; Combat affects damage; Scouting affects normal visibility; and Taming affects taming speed. Playstyles SHOULD involve trade-offs between personal power and contributing to the team base.
-
-An initial allocation of 20 points is proposed, not final. Every skill starts at 0 so that the player chooses the entire build. Diminishing rewards or an overall point cap are potential anti-farming measures; their rules are undecided.
+#### Scenario: Spend points while awaiting respawn
+- **WHEN** a defeated regular hero upgrades Health
+- **THEN** the skill increases without reviving the hero or shortening the respawn delay
+- **AND** the new maximum applies at respawn
 
 #### Scenario: Allocate earned points
 - **GIVEN** a player earns a skill point through a task
@@ -100,9 +110,7 @@ An initial allocation of 20 points is proposed, not final. Every skill starts at
 
 ### Requirement: Voluntary Cursed conversion
 
-A player SHALL be able to voluntarily become Cursed at the underground chamber at any time before the match ends, subject to the server-fixed limit and lobby size. Conversion SHALL be irreversible for that match. The game SHALL warn the player before conversion and SHALL prevent limits that leave a regular team without defenders. A 6v6 match allows two Cursed; the Cursed are not intended for 1v1. Whether eliminated Cursed players can later be replaced by newly converted players remains undecided.
-
-The Cursed are a secret mechanic. Outside tutorial chapter 3 the game SHALL NOT use the word "Cursed" in the lobby, HUD, scoreboard, atlas, book dialog, feed, or results; it SHALL NOT mark the chamber's book on the atlas or minimap; and it SHALL NOT disclose the limit. Matches refer to such players neutrally as betrayers, announce "has betrayed their team!" when a conversion happens, and name the final-hunt result "Betrayers win". The tutorial chapter introduces the mechanic by name.
+Before match end, a player MAY accept an irreversible conversion at the underground chamber after a warning. The server SHALL allow at most two conversions per match, none in a duel, and leave at least one defender per team. Death does not free a slot.
 
 #### Scenario: Accept the curse
 - **GIVEN** a Cursed slot is available and the player can convert
@@ -114,6 +122,15 @@ The Cursed are a secret mechanic. Outside tutorial chapter 3 the game SHALL NOT 
 - **GIVEN** a player reaches the Cursed chamber
 - **WHEN** the player rejects the warning or the server-fixed limit has been reached
 - **THEN** the player remains on their regular team
+
+### Requirement: Hidden faction
+
+Outside tutorial chapter 3 the game SHALL NOT use the word "Cursed" in the lobby, HUD, scoreboard, atlas, book dialog, feed or results, mark the book on the atlas or minimap, or disclose the limit. The tutorial introduces the mechanic by name.
+
+#### Scenario: Announce a betrayal
+- **WHEN** a player converts in a regular match
+- **THEN** the feed announces "has betrayed their team!" and the scoreboard uses "Betrayer"
+- **AND** a final-hunt victory for this faction reads "Betrayers win"
 
 ### Requirement: Cursed information and elimination
 
@@ -131,7 +148,7 @@ Cursed players SHALL see all players on their minimap regardless of normal scout
 
 ### Requirement: Final hunt
 
-The Cursed SHALL be able to attack and seek to destroy both regular Town Halls. While at least one Cursed player is alive, destruction of one Town Hall SHALL NOT immediately grant a regular-team victory or eliminate that team's players. When both Town Halls are destroyed while at least one Cursed player is alive, the game SHALL start a timed final hunt. If all Cursed are killed before the timer expires, both regular teams SHALL share the win; otherwise the Cursed SHALL win when the timer expires. The timer duration remains undecided. Match-ending events SHALL be evaluated in server order so simultaneous attacks cannot produce multiple winners.
+The Cursed MAY attack both Town Halls. While any Cursed player lives, the first Hall falling SHALL NOT end the match or eliminate its team. The second Hall falling SHALL start a 90-second final hunt. Both regular teams win together if they defeat all Cursed before expiry; otherwise the Cursed win. The server SHALL resolve events in order to prevent conflicting results.
 
 #### Scenario: Regular teams win the final hunt
 - **GIVEN** the final hunt is active

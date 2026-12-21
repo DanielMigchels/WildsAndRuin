@@ -27,6 +27,22 @@ The tutorial SHALL offer selectable chapters with a generated world and contextu
 - **WHEN** the lobby browser opens
 - **THEN** the player can join a listed lobby or create one
 
+### Requirement: War Council and skills
+
+The council SHALL separate Blue and Yellow rosters, host controls, readiness and chat from a build editor with a reset action and editable Warrior, Lumberjack, Miner, Scout, Hunter and Balanced presets. It SHALL NOT offer starting weapons. Both skill menus SHALL show levels, remaining points, effects and the next improvement.
+
+#### Scenario: Customize a preset
+- **WHEN** a player applies a preset, removes a point and readies up
+- **THEN** the edited build starts with one spendable point and a knife
+
+### Requirement: Readable resource HUD
+
+The HUD SHALL distinguish personal and shared counts with icons, usage percentages, full-pack warnings, health, stamina and action progress. Build and craft menus SHALL show the source of payment, cost coverage by material and missing amounts. Ordinary harvesting SHALL NOT display a wait timer.
+
+#### Scenario: Check affordability
+- **WHEN** a hero carries enough ore but the Hall lacks ore for a Workshop
+- **THEN** the construction menu shows the Hall shortfall, not the pack total
+
 ### Requirement: Controls and guidance
 
 Default controls SHALL be remappable and provide WASD movement and facing, arrow-key independent aiming, Space basic attack, E contextual interaction, 1–4 special moves, and Tab scoreboard. The mouse SHALL be used for building placement and menus. Contextual interactions SHALL show the available action.
@@ -41,21 +57,21 @@ An optional accessibility mode SHALL provide contextual guidance and nearby acti
 
 ### Requirement: Presentation and fairness
 
-The game SHOULD target 20–40 minute rounds and an accessible medieval fantasy feel. The preferred presentation is colorful 3D with an overhead camera, untamed natural environments, wooden buildings, satisfying animation, particles and sound effects, and music responsive to what is on screen.
+The game SHALL use an overhead 3D camera and SHOULD target 20–40 minute rounds with an accessible medieval fantasy feel. The preferred presentation includes colorful wilderness, wooden buildings, animation, particles, sound effects and responsive music.
 
 The view SHOULD minimize competitive advantages from ultrawide aspect ratios and zooming out. The exact visual, camera, and audio designs remain open.
 
+#### Scenario: Compare aspect ratios
+- **GIVEN** players using different supported aspect ratios
+- **WHEN** they view the same competitive situation
+- **THEN** the camera design should minimize an ultrawide visibility advantage
+
 ### Requirement: Adaptive score
 
-The game SHALL play a looping score about four minutes long, composed of several distinct sections rather than a repeating phrase, and SHALL layer it according to the player's situation. Combat SHALL bring in drums and a driving bass; carrying out work SHALL add a light percussion layer; the underworld, the upper layer, the final hunt, a low health bar and the ghost state SHALL each darken, brighten or thin the mix; and a match start SHALL restart the loop while the final hunt SHALL jump to its tense section. Victory and defeat SHALL play separate stingers. Music and effects volumes remain separate.
+The game SHALL loop a four-minute, multi-section score starting at match start. Work adds percussion; depth, altitude, low health and the ghost state change the mix. The final hunt jumps to the tense section. Victory and defeat play separate stingers. Music and effects volumes remain separate.
 
 #### Scenario: Enter a fight
 - **GIVEN** a hero exploring in calm music
 - **WHEN** the hero takes or deals damage or an enemy comes close
 - **THEN** drums and a driving bass fade in without restarting the loop
 - **AND** they fade out some seconds after the fight ends
-
-#### Scenario: Compare aspect ratios
-- **GIVEN** players using different supported aspect ratios
-- **WHEN** they view the same competitive situation
-- **THEN** the camera design should minimize an ultrawide visibility advantage

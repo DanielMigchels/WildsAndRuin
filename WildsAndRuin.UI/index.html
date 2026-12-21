@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-version="__GAME_VERSION__">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#12231f">
   <title>Wilds &amp; Ruin</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23152b26' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23edc77c' d='M16 2 4 25h10v5h4v-5h10z'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="game.css">
-  <script defer src="game.js"></script>
+  <link rel="stylesheet" href="game.css?v=__GAME_VERSION__">
+  <script defer src="game.js?v=__GAME_VERSION__"></script>
 </head>
 <body>
   <canvas id="world" aria-label="Game world"></canvas>
@@ -36,6 +36,8 @@
   </main>
   <section id="hud" hidden>
     <div id="top" class="glass"></div>
+    <div id="storage" class="glass"></div>
+    <div id="pack" class="glass"></div>
     <div id="guide" class="glass"></div>
     <div id="mapbox" class="glass"><canvas width="384" height="384" id="map"></canvas><div id="place"></div></div>
     <div id="log"></div>

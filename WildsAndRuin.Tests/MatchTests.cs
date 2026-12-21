@@ -81,6 +81,8 @@ public class MatchTests
         game.Configure(a, new("ready"));
         Assert.Null(game.Configure(a, new("start")));
         Assert.Equal(13, a.Points);
+        Assert.Equal("Knife", a.Weapon);
+        Assert.Single(a.Weapons);
         Assert.Equal(150 + 15 * 4, a.Max);
         Assert.Equal(20, b.Points);
         Assert.Equal(150, b.Max);
@@ -134,6 +136,21 @@ public class MatchTests
     }
 
     [Fact]
+    public void LoneBotCanCrewItsOwnSiegeMachineAndRaid()
+    {
+        var game = new Match(1, 135);
+        var host = new Hero { Id = 1, Name = "Host", Ready = true };
+        game.Join(host);
+        game.Configure(host, new("bot", N: 1));
+        Assert.Null(game.Configure(host, new("start")));
+        var bot = game.Players.Single(h => h.Bot);
+        var hall = game.World.Halls[0];
+        for (int i = 0; i < 6 * 60 * Match.Hz && hall.Hp == hall.Max; i++) game.Tick();
+        Assert.True(hall.Hp < hall.Max);
+        Assert.True(bot.Mount is { Machine: true } vehicle && vehicle.Next > game.Time);
+    }
+
+    [Fact]
     public void BotsDefendAgainstAnIntruderAndRespawn()
     {
         var game = new Match(1, 135);
@@ -150,23 +167,32 @@ public class MatchTests
         Assert.True(host.Deaths > 0, "the bot should fight an intruder in its base");
     }
 
-    [Fact]
-    public void TwelveBotsPlayAnEntireMatchWithoutStallingOrLeavingTheWorld()
+    [Theory]
+    [InlineData(7)]
+    [InlineData(135)]
+    [InlineData(2024)]
+    public void ElevenBotsAndAnIdleHostReachASiegeVictory(int seed)
     {
-        var game = new Match(1, 7);
+        var game = new Match(1, seed);
         var host = new Hero { Id = 1, Name = "Host", Ready = true };
         game.Join(host);
         for (int i = 0; i < 6; i++) Assert.Null(game.Configure(host, new("bot", N: 1)));
         for (int i = 0; i < 5; i++) Assert.Null(game.Configure(host, new("bot", N: 0)));
         Assert.Equal(12, game.Players.Count);
         Assert.Null(game.Configure(host, new("start")));
-        for (int i = 0; i < 15 * 60 * Match.Hz && game.Phase != "end"; i++)
+        bool fired = false;
+        for (int i = 0; i < 40 * 60 * Match.Hz && game.Phase != "end"; i++)
         {
             game.Tick();
             if (i % Match.Hz == 0)
+            {
+                fired |= game.Players.Any(p => p.Mount is { Machine: true } vehicle && vehicle.Next > game.Time);
                 Assert.All(game.Players, p => Assert.True(game.World.Inside(p.Pos) && float.IsFinite(p.Pos.X + p.Pos.Y)));
+            }
         }
-        Assert.True(game.Players.Sum(p => p.Kills) > 0 || game.Phase == "end", "eleven bots should reach combat within fifteen minutes");
+        Assert.True(fired, "a bot should hit an enemy structure with siege equipment");
+        Assert.Equal("end", game.Phase);
+        Assert.Single(game.World.Halls, h => !h.Alive);
         Assert.True(game.Players.Where(p => p.Bot).Sum(p => p.Skills.Sum()) > 11 * 20, "bots should keep earning and spending skill points");
     }
 
@@ -229,23 +255,25 @@ public class MatchTests
     {
         var game = Start();
         var p = game.Players[0];
-        for (int i = 0; i < 200 && p.Layer == 0; i++)
+        var cave = game.World.Landmarks.First(e => e.Kind == "Cave");
+        p.Pos = cave.Pos - Vector2.UnitX;
+        for (int i = 0; i < 10 && p.Layer == 0; i++)
         {
-            game.Action(p, new("input", X: 1, Y: 1));
+            game.Action(p, new("input", X: 1));
             game.Tick();
         }
         Assert.Equal(-1, p.Layer);
         game.Action(p, new("input"));
         Advance(game, 60);
         Assert.Equal(-1, p.Layer);
-        for (int i = 0; i < 15; i++)
+        for (int i = 0; i < 7; i++)
         {
-            game.Action(p, new("input", X: 1, Y: 1));
+            game.Action(p, new("input", X: 1));
             game.Tick();
         }
         for (int i = 0; i < 120 && p.Layer == -1; i++)
         {
-            game.Action(p, new("input", X: -1, Y: -1));
+            game.Action(p, new("input", X: -1));
             game.Tick();
         }
         Assert.Equal(0, p.Layer);
@@ -319,28 +347,26 @@ public class MatchTests
         var hall = game.World.Halls[0];
         var tree = game.World.Things.First(e => e.Kind == "Tree");
         game.Action(p, new("use", Id:tree.Id));
-        Assert.Equal(6, p.Cargo[0]);
+        Assert.Equal(5, p.Cargo[0]);
         var build = new Command("place", "Store", X: 8, Y: 13);
         game.Action(p, build);
         Assert.DoesNotContain(game.World.Things, e => e.Kind == "Store");
-        for (int i = 0; i < 3; i++)
-        {
-            Advance(game, 26);
-            game.Action(p, new("use", Id:tree.Id));
-        }
-        Advance(game, 26);
+        p.Cargo[0] = 33;
         game.Action(p, new("use", Id:hall.Id));
         game.Action(p, build);
         var store = game.World.Things.Single(e => e.Kind == "Store");
         Assert.Equal(8, State(game, p).GetProperty("bank")[0].GetInt32());
-        for (int i = 0; i < 3; i++)
+        Assert.Equal(200, State(game, p).GetProperty("capacity").GetInt32());
+        Advance(game, 8 * Match.Hz);
+        Assert.Equal(350, State(game, p).GetProperty("capacity").GetInt32());
+        for (int i = 0; i < 5; i++)
         {
             Advance(game, 6);
-            p.Cargo[0] = 24;
+            p.Cargo[0] = 50;
             game.Action(p, new("use", Id:hall.Id));
         }
         Strike(game, game.Players[1], store);
-        Assert.Equal(60, State(game, p).GetProperty("bank")[0].GetInt32());
+        Assert.Equal(200, State(game, p).GetProperty("bank")[0].GetInt32());
     }
 
     [Fact]
@@ -380,21 +406,216 @@ public class MatchTests
         Assert.NotEqual('#', game.World.Tile(cursed.Pos, cursed.Layer));
     }
 
-    [Fact]
-    public void ChoppedTreesShrinkAndVanishOnTheLastChop()
+    [Theory]
+    [InlineData("Tree", 0)]
+    [InlineData("Ore", 1)]
+    [InlineData("Berry", 2)]
+    public void OrdinaryResourcesDisappearImmediatelyAndOnlyDeliveryGrantsProgress(string kind, int index)
     {
         var game = Start();
         var p = game.Players[0];
-        var tree = game.World.Add(new Entity("Tree", p.Pos + Vector2.UnitX) { Count = 2, Full = 2 });
-        game.Action(p, new("use", Id: tree.Id));
-        Assert.Contains(tree, game.World.Things);
-        Assert.Equal(1, tree.Count);
-        Assert.Equal(2, tree.Full);
-        Advance(game, 26);
+        for (int i = 0; i < 3; i++)
+        {
+            var node = game.World.Add(new Entity(kind, p.Pos));
+            game.Action(p, new("use", Id: node.Id));
+            Assert.DoesNotContain(node, game.World.Things);
+        }
+        Assert.True(p.Cargo[index] >= 12);
+        Assert.Equal(20, p.Points);
+        game.Action(p, new("use", Id: game.World.Halls[0].Id));
+        Assert.Equal(21, p.Points);
+    }
+
+    [Fact]
+    public void SprintDrainsAndRecoversAndMashingCannotSkipKnifeRecovery()
+    {
+        var game = Start();
+        var p = game.Players[0];
+        var start = p.Pos;
+        game.Action(p, new("input", X: 1, Sprint: true));
+        Advance(game, 10);
+        Assert.InRange(p.Pos.X - start.X, 4.04f, 4.06f);
+        Assert.Equal(90, p.Stamina);
+        var victim = game.Players[1];
+        victim.Pos = p.Pos + Vector2.UnitX;
+        for (int i = 0; i < 6; i++)
+        {
+            game.Action(p, new("input", Ax: 1, Attack: true, Sprint: true));
+            game.Tick();
+            game.Action(p, new("input"));
+        }
+        Assert.False(p.Sprinting);
+        Assert.Equal(victim.Max - 12, victim.Hp);
+        Advance(game, 2 * Match.Hz);
+        Assert.Equal(100, p.Stamina);
+    }
+
+    [Fact]
+    public void ExhaustionAllowsRecoveryEvenWhileHoldingSprint()
+    {
+        var game = Start();
+        game.World.Maps[0] = [.. Enumerable.Repeat(new string('.', World.Size), World.Size)];
+        var p = game.Players[0];
+        p.Stamina = 1;
+        for (int i = 0; i < 2 * Match.Hz + 1; i++)
+        {
+            game.Action(p, new("input", X: 1, Sprint: true));
+            game.Tick();
+        }
+        Assert.False(p.Sprinting);
+        Assert.Equal(15, p.Stamina);
+        Advance(game, 8);
+        Assert.True(p.Sprinting);
+    }
+
+    [Fact]
+    public void TamingRecoveryDoesNotBlockOrdinaryHarvesting()
+    {
+        var game = Start();
+        var p = game.Players[0];
+        var horse = game.World.Things.First(e => e.Kind == "Horse");
+        p.Pos = horse.Pos;
+        var tree = game.World.Add(new("Tree", p.Pos));
+        game.Action(p, new("use", Id: horse.Id));
+        game.Action(p, new("use", Id: horse.Id));
+        Assert.Equal(7, horse.Count);
         game.Action(p, new("use", Id: tree.Id));
         Assert.DoesNotContain(tree, game.World.Things);
-        Assert.Equal(12, p.Cargo[0]);
-        Assert.Contains("depleted", State(game, p).GetProperty("notice").GetString());
+        Assert.Equal(5, p.Cargo[0]);
+    }
+
+    [Fact]
+    public void UpgradingHealthWhileDeadCannotBypassRespawn()
+    {
+        var game = Start();
+        var p = game.Players[0];
+        Strike(game, game.Players[1], p);
+        game.Action(p, new("skill", N: 0));
+        Assert.Equal(19, p.Points);
+        Advance(game, 8 * Match.Hz - 1);
+        Assert.False(p.Alive);
+        game.Tick();
+        Assert.Equal(165, p.Hp);
+    }
+
+    [Fact]
+    public void SmithConsumesCarriedMaterialsOnceAndDoesNotGrantUncraftedWeapons()
+    {
+        var game = Start();
+        var p = game.Players[0];
+        var site = game.World.Landmarks.Single(e => e.Kind == "Blacksmith");
+        p.Pos = site.Pos;
+        game.Action(p, new("weapon", "Bow"));
+        Assert.Equal("Knife", p.Weapon);
+        game.Action(p, new("use", "Bow", site.Id));
+        Assert.Single(p.Weapons);
+        p.Cargo = [20, 4, 0];
+        game.Action(p, new("use", "Bow", site.Id));
+        game.Action(p, new("use", "Bow", site.Id));
+        Assert.Equal("Bow", p.Weapon);
+        Assert.Equal(21, p.Points);
+        Assert.Equal(new[] { 10, 2, 0 }, p.Cargo);
+    }
+
+    [Fact]
+    public void DiscoveryIsSharedAndSurveyRevealsHeroesWithoutDiscoveringRemoteSites()
+    {
+        var game = Start(4);
+        var scout = game.Players[0];
+        var ally = game.Players[2];
+        var enemy = game.Players[1];
+        var smith = game.World.Landmarks.Single(e => e.Kind == "Blacksmith");
+        bool Knows(Hero h, string kind) => State(game, h).GetProperty("sites").EnumerateArray()
+            .Any(s => s.GetProperty("kind").GetString() == kind);
+        Assert.False(Knows(ally, "Blacksmith"));
+        scout.Pos = smith.Pos;
+        Advance(game, 2);
+        var overlook = game.World.Landmarks.Single(e => e.Kind == "Overlook");
+        scout.Pos = overlook.Pos;
+        scout.Layer = 1;
+        Advance(game, 2);
+        Assert.True(Knows(ally, "Blacksmith"));
+        Assert.False(Knows(enemy, "Blacksmith"));
+        Assert.False(scout.Watching);
+        game.Action(scout, new("use", Id: overlook.Id));
+        Assert.True(scout.Watching);
+        Assert.Equal(4, State(game, scout).GetProperty("heroes").GetArrayLength());
+        Assert.False(Knows(scout, "Demon"));
+        game.Action(scout, new("ping", N: -1, X: 20, Y: 30));
+        Assert.Equal(-1, State(game, ally).GetProperty("ping").GetProperty("layer").GetInt32());
+        Assert.Equal(JsonValueKind.Null, State(game, enemy).GetProperty("ping").ValueKind);
+        game.Action(scout, new("input", X: 1));
+        Assert.False(scout.Watching);
+        Assert.Equal(2, State(game, scout).GetProperty("heroes").GetArrayLength());
+        Advance(game, 8 * Match.Hz);
+        Assert.Equal(JsonValueKind.Null, State(game, ally).GetProperty("ping").ValueKind);
+    }
+
+    [Fact]
+    public void WallPlacementIsAtomicAndAGateOnlyLetsAlliesThrough()
+    {
+        var game = Start();
+        var p = game.Players[0];
+        var opponent = game.Players[1];
+        p.Cargo = [30, 5, 0];
+        game.Action(p, new("use", Id: game.World.Halls[0].Id));
+        p.Pos = new(8, 5);
+        var line = new Command("place", "Wall", N: 1, Ax: 6, Ay: 3, X: 10, Y: 3);
+        var obstacle = game.World.Add(new("Tree", new(10, 3)));
+        game.Action(p, line);
+        Assert.DoesNotContain(game.World.Things, e => e.Kind == "Wall");
+        Assert.Equal(30, State(game, p).GetProperty("bank")[0].GetInt32());
+        game.World.Things.Remove(obstacle);
+        game.Action(p, line);
+        Assert.Equal(3, game.World.Things.Count(e => e.Kind == "Wall"));
+        game.Action(p, new("place", "Gate", X: 8, Y: 3));
+        Assert.Single(game.World.Things, e => e.Kind == "Gate");
+        Assert.Equal(0, State(game, p).GetProperty("bank")[0].GetInt32());
+        p.Pos = opponent.Pos = new(8, 5);
+        foreach (var h in game.Players) game.Action(h, new("input", Y: -1));
+        Advance(game, 9);
+        Assert.True(p.Pos.Y < 3);
+        Assert.True(opponent.Pos.Y > 4);
+    }
+
+    [Theory]
+    [InlineData("Ram", 3, 120, 30)]
+    [InlineData("Catapult", 10, 150, 60)]
+    public void WorkshopBuildsCrewedMachinesWithStructuralDamageOnly(string name, int distance, int damage, int seconds)
+    {
+        var game = Start();
+        var p = game.Players[0];
+        for (int i = 0; i < 3; i++)
+        {
+            p.Cargo = i == 2 ? [0, 50, 0] : [50, 0, 0];
+            game.Action(p, new("use", Id: game.World.Halls[0].Id));
+        }
+        game.Action(p, new("place", "Workshop", X: 8, Y: 13));
+        var workshop = game.World.Things.Single(e => e.Kind == "Workshop");
+        p.Pos = new(8, 11);
+        game.Action(p, new("use", name, workshop.Id));
+        Assert.Null(workshop.Order);
+        Advance(game, 15 * Match.Hz);
+        game.Action(p, new("use", name, workshop.Id));
+        Assert.Equal(name, workshop.Order);
+        Advance(game, seconds * Match.Hz - 1);
+        Assert.DoesNotContain(game.World.Things, e => e.Machine);
+        game.Tick();
+        var machine = game.World.Things.Single(e => e.Machine);
+        p.Pos = machine.Pos;
+        game.Action(p, new("use", Id: machine.Id));
+        Assert.Same(machine, p.Mount);
+        var hall = game.World.Halls[1];
+        machine.Pos = p.Pos = hall.Pos - new Vector2(distance, 0);
+        var enemy = game.Players[1];
+        enemy.Pos = p.Pos + Vector2.UnitX;
+        game.Action(p, new("input", Ax: 1, Attack: true));
+        Advance(game, 5);
+        Assert.Equal(hall.Max - damage, hall.Hp);
+        Assert.Equal(enemy.Max, enemy.Hp);
+        game.Action(p, new("use"));
+        Assert.Null(p.Mount);
+        Assert.Equal(0, machine.Rider);
     }
 
     [Fact]
@@ -420,7 +641,7 @@ public class MatchTests
         victim.Pos = p.Pos + Vector2.UnitX;
         game.Action(p, new("input", X: 1, Attack: true));
         game.Tick();
-        Assert.Equal(victim.Max - 40, victim.Hp);
+        Assert.Equal(victim.Max - 27, victim.Hp);
         Assert.Equal(0, p.Charge);
         var tree = game.World.Add(new Entity("Tree", p.Pos));
         game.Action(p, new("use", Id:tree.Id));

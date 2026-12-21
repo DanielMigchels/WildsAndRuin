@@ -6,7 +6,7 @@ Describe proposed hero combat, progression rewards, the Cursed moveset, and moun
 
 ### Requirement: Directional combat
 
-Players SHALL control movement and combat with the keyboard. WASD SHALL move and face the hero; arrow keys SHALL aim independently. Space SHALL use the basic attack, E SHALL perform the currently available contextual interaction, keys 1–4 SHALL activate equipped special moves, and Tab SHALL show the scoreboard. Basic attacks and special moves SHALL require an attack to connect; facing and positioning SHALL matter. Players SHALL be able to equip up to four special moves and obtain moves and weapons from points of interest.
+Players SHALL move and face with WASD, aim independently with arrows, attack with Space, interact with E, trigger up to four equipped special moves with 1–4 and show scores with Tab. An attack SHALL connect to deal damage. Facing and position matter. Points of interest grant weapons and moves.
 
 #### Scenario: Aimed ranged attack
 - **GIVEN** a player has a bow equipped
@@ -15,7 +15,11 @@ Players SHALL control movement and combat with the keyboard. WASD SHALL move and
 
 ### Requirement: Proposed combat tuning
 
-The combat system SHALL support tuning health, damage, movement speed, weapon intervals, and range. The following values are initial playtest proposals, not final balance requirements. One world unit is approximately a hero's width. Attack interval is the minimum time between attack starts. Range is melee reach or projectile travel distance.
+The combat system SHALL support tuning health, damage, movement speed, weapon intervals, and range. One world unit is approximately a hero's width. Attack interval is the minimum time between attack starts. Range is melee reach or projectile travel distance.
+
+#### Scenario: Equip a regular weapon
+- **WHEN** a regular hero equips a weapon
+- **THEN** the playtest defaults below apply before temporary effects
 
 - Regular maximum health: `150 + 15 × Health skill level`.
 - Regular damage per hit: `base damage × (1 + 0.05 × Combat skill level)`.
@@ -23,55 +27,70 @@ The combat system SHALL support tuning health, damage, movement speed, weapon in
 
 | Weapon | Base damage | Interval | Range | Movement speed |
 |---|---:|---:|---:|---:|
-| Knife | 15 | 0.55 s | 0.8 units | 6.6 units/s |
-| Sword | 25 | 0.9 s | 1.3 units | 6 units/s |
-| Long axe | 40 | 1.5 s | 1.8 units | 5.4 units/s |
-| Bow | 22 | 1.05 s | 8 units | 5.7 units/s |
+| Knife | 12 | 0.30 s | 0.8 units | 6 units/s |
+| Sword | 24 | 0.55 s | 1.3 units | 6 units/s |
+| Long axe | 48 | 1.15 s | 1.8 units | 5.4 units/s |
+| Bow | 22 | 0.8 s | 8 units | 5.7 units/s |
 
 Swimming slows a hero to 3 units/s. The speeds were raised by half from the first proposal after playtesting, because crossing the world felt slow.
 
-The bow is a proposed interpretation of the original "arching" idea. Bosses and building damage require separate balance.
-
 #### Scenario: Illustrative sword damage
-- **GIVEN** a sword with 25 base damage and Combat level 5
+- **GIVEN** a sword with 24 base damage and Combat level 5
 - **WHEN** its hit connects without other modifiers
-- **THEN** the initial tuning model yields 31.25 damage
+- **THEN** the initial tuning model yields 30 damage
+
+### Requirement: Attack rhythm and sprint
+
+Heroes SHALL start with only a knife. Held and tapped basic attacks SHALL follow animated weapon recovery without countdowns. Special moves retain cooldowns. Shift SHALL sprint on foot at 135% speed, spending 20 of 100 stamina per second. After a second without sprinting recover 15 per second. Exhaustion requires 20 stamina to resume. Attacking, swimming, riding, operating siege equipment and flight prevent sprinting.
+
+#### Scenario: Chase an opponent
+- **WHEN** a moving player sprints then attacks
+- **THEN** the sprint stops and repeated attacks respect the weapon's recovery
 
 ### Requirement: Point-of-interest rewards
 
-Special-move menus SHALL show each move's effect, source, cooldown, and requirements. As a proposal, acquired weapons and moves persist through respawns but reset between matches; weapons occupy one weapon slot and do not stack. Since some points of interest are random, their rewards need not be available in every match.
+Special-move menus SHALL show each move's effect, source, cooldown, and requirements. Acquired weapons and moves persist through respawns but reset between matches; weapons occupy one weapon slot and do not stack. Since some points of interest are random, their rewards need not be available in every match.
 
-Initial move proposals:
+#### Scenario: Reward information
+- **WHEN** a player inspects an available special move
+- **THEN** the menu shows its effect, source, cooldown, and requirements using these playtest defaults
 
 | Move and source | Effect | Cooldown |
 |---|---|---:|
 | Heavy strike, blacksmith or forge | Close-range hit, 45 base damage | 8 s |
 | Sweeping blow, demon boss | Melee swing, 30 base damage to each enemy hit | 10 s |
 | Dash, beast's den | Move 4 units in the aimed direction | 8 s |
-| Second wind, Whispering grove | Restore 45 health up to maximum; gathering ingredients excludes the grove's base-resource alternative | 18 s |
+| Second wind, Whispering grove | Restore 45 health up to maximum; choosing this reward excludes the grove's wood alternative | 18 s |
 | Sanctuary, sunken shrine | Heal allies inside a 2-unit-radius zone for 8 health/s for 4 s | 24 s |
 
-Initial weapon proposals use the regular damage formula and their standard weapon type's movement speed:
+#### Scenario: Equip a reward weapon
+- **WHEN** a hero equips a reward weapon
+- **THEN** it uses the regular damage formula and its standard weapon type's speed, except the Stalker's knife (6.6 units/s)
 
 | Weapon and source | Base damage | Interval | Range |
 |---|---:|---:|---:|
-| Stalker's knife, beast's den | 18 | 0.65 s | 0.8 units |
-| Forged sword, ancient forge using ore | 30 | 1.1 s | 1.3 units |
-| Ruin axe, demon boss | 48 | 1.8 s | 1.8 units |
-| Grove bow, Whispering grove | 26 | 1.3 s | 8 units |
+| Stalker's knife, beast's den | 18 | 0.35 s | 0.8 units |
+| Forged sword, ancient forge using ore | 30 | 0.6 s | 1.3 units |
+| Ruin axe, demon boss | 56 | 1.2 s | 1.8 units |
+| Grove bow, Whispering grove | 26 | 0.8 s | 8 units |
 
-Crafting costs, skill requirements, and availability are unresolved.
+### Requirement: Personal crafting
 
-#### Scenario: Reward information
-- **GIVEN** a player inspects an available special move
-- **WHEN** its details are displayed
-- **THEN** the menu shows its effect, source, cooldown, and requirements
+The Blacksmith SHALL offer free Heavy strike training and personal recipes: sword (2 wood, 6 ore), long axe (6 wood, 10 ore) or bow (10 wood, 2 ore). The forge consumes four carried ore. Duplicate weapons cannot be bought again.
+
+#### Scenario: Craft a bow
+- **GIVEN** a hero carrying 10 wood and 2 ore at the Blacksmith
+- **WHEN** the hero selects a bow for the first time
+- **THEN** the hero equips the bow and spends those materials without drawing from team storage
 
 ### Requirement: Cursed combat kit
 
 Upon conversion, the player's regular weapon and equipped moves SHALL be replaced by Cursed magic. The Cursed SHALL be able to burn trees and fly to the upper layer without an entrance. They SHALL remain attackable in flight and have one life.
 
-The following kit is proposed for playtesting. Maximum health is `350 + 15 × Health skill level`. Spell damage uses the regular Combat skill formula; shields do not scale with Combat.
+#### Scenario: Receive the magic kit
+- **WHEN** a player converts
+- **THEN** maximum health is `350 + 15 × Health skill level` and these playtest defaults apply
+- **AND** spell damage uses the regular Combat skill formula; shields do not scale with Combat
 
 | Input and move | Effect | Cooldown |
 |---|---|---:|
@@ -79,9 +98,11 @@ The following kit is proposed for playtesting. Maximum health is `350 + 15 × He
 | 1: Fireball | Projectile exploding in a 2-unit radius for 55 base damage | 7 s |
 | 2: Inferno | 3-unit-radius area within 8 units, lasting 5 s; 10 base damage/s to enemies; trees exposed for 3 s burn down | 16 s |
 | 3: Ashen ward | Absorbs up to 100 damage for 5 s | 18 s |
-| 4: Flight | Fly up to 4 s at 7 units/s, crossing terrain | 20 s |
+| 4: Flight | Fly up to 4 s at 9 units/s, crossing terrain | 20 s |
 
-Flight must end at a valid walkable location; behavior if it expires above impassable terrain is unresolved. Fire spread, structure damage, and Cursed interaction with horses also need design.
+#### Scenario: Flight ends over impassable terrain
+- **WHEN** flight expires above an obstacle
+- **THEN** the hero returns to the last valid landing position
 
 #### Scenario: Attack a flying Cursed player
 - **GIVEN** a Cursed player is flying
@@ -90,9 +111,7 @@ Flight must end at a valid walkable location; behavior if it expires above impas
 
 ### Requirement: Horse taming and mounted combat
 
-Players SHALL be able to tame horses for themselves or teammates, and higher Taming skill SHALL speed taming. Mounted players SHALL be able to fight and SHALL need to dismount to gather, interact with points of interest, or swim.
-
-Proposed starting rules: mounted speed is 9 units/s; a horse has 150 health and can be targeted independently from its rider. A defeated horse cannot be used again and its rider continues on foot. Weapon damage and intervals do not change while mounted. After moving continuously for 2 seconds, the next melee basic attack gains 15 base damage and ends the charge; another charge requires another 2 seconds of continuous movement. Bows do not receive this bonus. The mounted charge uses the regular Combat skill formula.
+Players SHALL tame horses for themselves or teammates, faster with higher Taming. Mounted players move at 9 units/s and fight at normal weapon damage and intervals, but SHALL dismount to gather, use points of interest or swim. Horses have 150 HP and can be targeted independently. A two-second continuous ride charges one basic melee hit, not ranged attacks.
 
 #### Scenario: Horse defeated
 - **GIVEN** a mounted rider and a horse with no health remaining

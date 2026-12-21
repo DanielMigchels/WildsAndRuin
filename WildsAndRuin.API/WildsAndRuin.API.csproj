@@ -8,7 +8,7 @@
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="wwwroot/index.html;wwwroot/game.js;wwwroot/game.css" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="wwwroot/index.html;wwwroot/game.js;wwwroot/game.css;wwwroot/version.json" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="InstallClient" BeforeTargets="BuildClient" Condition="'$(SkipClient)' != 'true'"
           Inputs="$(UiDir)/package.json;$(UiDir)/package-lock.json"
