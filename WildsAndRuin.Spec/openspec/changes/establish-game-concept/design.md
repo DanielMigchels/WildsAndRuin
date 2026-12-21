@@ -6,20 +6,30 @@ Friends should be able to play over the internet, ideally from browsers on diffe
 
 ## Components
 
-- `WildsAndRuin.UI`: browser presentation, input, menus, and the game view. The rendering engine and frontend technology remain open.
+- `WildsAndRuin.UI`: JavaScript SPA with Three.js, WebGL 2, Web Audio, and keyboard/mouse input.
 - `WildsAndRuin.API`: C#/.NET multiplayer backend, including the SPA integration for the UI. The server owns authoritative match state, including inventories, and validates gameplay actions. Client-side rendering and input handling remain necessary.
-- `.docker`: the requested location for Docker image definitions and related build assets. The repository currently has a `WildsAndRuin.Docker` directory instead; reconcile this naming difference before adding image files. Image naming, build pipelines, and runtime deployment remain open.
+- `.docker`: a multi-stage build packages the UI and API in one ASP.NET Core runtime image.
 - `WildsAndRuin.Spec/openspec`: OpenSpec artifacts.
 
-The host controls lobby settings; this role does not imply that the host's browser runs the authoritative server. ASP.NET Core with WebSockets or SignalR is a possible transport approach, not a final choice. Authentication-free play still requires an appropriate player identity and session design; persistence, reconnects, and abuse prevention need further design.
+The host controls lobby settings, not the simulation. The ASP.NET Core server assigns session IDs, validates WebSocket commands, simulates at 20 ticks per second and sends visibility-filtered snapshots at 10 Hz. Rooms are in memory on one server. Settings and results stay in the browser. A disconnected player leaves the match; there is no automatic rejoin.
+
+## Playtest defaults
+
+These choices make the open rules playable without treating them as final balance:
+
+- Start with any roster from one human alone to six per side, plus up to twelve practice bots, 20 skill points each with every skill at 0 (unspent points carry into the match), and a choice of four standard weapons. Players earn points for depleting nodes, delivering each 12 resources, taming, defeating bosses and scoring kills. The individual level cap is 10.
+- Each Hall has 2,400 HP and 60 storage. A pack holds 24. Walls, warehouses and turrets cost 6, 16 and 25 wood. A warehouse adds 40 capacity. Lost capacity discards excess food, then ore, then wood. A fallen Hall loses its stores and prevents further construction.
+- Regular heroes respawn after eight seconds near their original Hall, even if it is ruined. Equipment persists until the match ends. Living Halls heal nearby defenders. Friendly fire is off within each faction.
+- Cursed slots are a match-wide budget, not replenished on death. The limit is two, capped to leave at least one defender per side; a duel allows none. It is fixed by the server and never displayed, because the Cursed are a secret mechanic named only in tutorial chapter 3 (matches say "betrayers"). Conversion drops cargo. Ghosts can heal a former ally by 35 HP every 25 seconds. The final hunt lasts 90 seconds. The server accepts only the first terminal outcome.
+- The desired 20–40 minutes is a pacing target, not a forced timeout. Match length and balance need real group playtests.
 
 ## Full match flow
 
 1. A player chooses an in-game name without creating an account, then creates a lobby or joins a listed one.
-2. The host assigns players to Blue and Yellow, selects lobby settings, and may choose a world seed and Cursed limit. Players chat, adjust permitted options, and ready up.
-3. When everyone is ready, the host starts the match. The server generates a fair map with opposite-corner Town Halls and initializes match-scoped heroes and skills. Each player receives the proposed 20 starting skill points.
+2. The host assigns players to Blue and Yellow, may choose a world seed, and may add or remove practice bots. Players chat, adjust permitted options, and ready up.
+3. When every human is ready, the host starts the match, even alone or against bots only. The server generates a fair map with opposite-corner Town Halls, mountain ranges and passes, forests and points of interest, and initializes match-scoped heroes. Every skill starts at 0 and each player has 20 points to spend.
 4. Players choose their priorities: gather and carry resources home, help build and defend their Town Hall, explore points of interest for abilities or weapons, defeat bosses, or fight opponents. Completing tasks earns skill points. Players can spend them on skills up to level 10. Death drops carried resources; regular players respawn, with the respawn location and delay still undecided.
-5. Before the match ends, a player may choose to convert at the Cursed chamber if a host-configured slot is available. The player leaves their regular team and receives the Cursed kit, global minimap visibility, and one life. A killed Cursed player becomes a limited ghost who can send blessings.
+5. Before the match ends, a player may choose to convert at the Cursed chamber if a slot is available. The player leaves their regular team and receives the Cursed kit, global minimap visibility, and one life. A killed Cursed player becomes a limited ghost who can send blessings.
 6. Resolve victory according to the ordered match state:
    - With no living Cursed, destroying the opposing Town Hall wins the regular match.
    - While a Cursed player is alive, destroying one Town Hall does not end the match; its players remain in play, but their team can no longer deposit resources.

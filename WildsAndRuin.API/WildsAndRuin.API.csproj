@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UiDir>$(MSBuildProjectDirectory)/../WildsAndRuin.UI</UiDir>
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="wwwroot/index.html;wwwroot/game.js;wwwroot/game.css" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="InstallClient" BeforeTargets="BuildClient" Condition="'$(SkipClient)' != 'true'"
+          Inputs="$(UiDir)/package.json;$(UiDir)/package-lock.json"
+          Outputs="$(UiDir)/node_modules/.package-lock.json">
+    <Exec WorkingDirectory="$(UiDir)" Command="npm ci" />
+  </Target>
+  <Target Name="BuildClient" BeforeTargets="PrepareForBuild" Condition="'$(SkipClient)' != 'true'">
+    <Exec WorkingDirectory="$(UiDir)" Command="npm run build" />
+  </Target>
+</Project>

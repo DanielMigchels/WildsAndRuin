@@ -45,6 +45,16 @@ The game SHOULD target 20–40 minute rounds and an accessible medieval fantasy 
 
 The view SHOULD minimize competitive advantages from ultrawide aspect ratios and zooming out. The exact visual, camera, and audio designs remain open.
 
+### Requirement: Adaptive score
+
+The game SHALL play a looping score about four minutes long, composed of several distinct sections rather than a repeating phrase, and SHALL layer it according to the player's situation. Combat SHALL bring in drums and a driving bass; carrying out work SHALL add a light percussion layer; the underworld, the upper layer, the final hunt, a low health bar and the ghost state SHALL each darken, brighten or thin the mix; and a match start SHALL restart the loop while the final hunt SHALL jump to its tense section. Victory and defeat SHALL play separate stingers. Music and effects volumes remain separate.
+
+#### Scenario: Enter a fight
+- **GIVEN** a hero exploring in calm music
+- **WHEN** the hero takes or deals damage or an enemy comes close
+- **THEN** drums and a driving bass fade in without restarting the loop
+- **AND** they fade out some seconds after the fight ends
+
 #### Scenario: Compare aspect ratios
 - **GIVEN** players using different supported aspect ratios
 - **WHEN** they view the same competitive situation

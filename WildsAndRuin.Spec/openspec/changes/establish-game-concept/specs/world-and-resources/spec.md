@@ -13,6 +13,20 @@ Each match SHALL use a generated square world with the two regular Town Halls in
 - **WHEN** its world is generated
 - **THEN** the Town Halls occupy opposite corners and the world contains resources and points of interest
 
+### Requirement: Mountains and forests
+
+The surface SHALL contain mountain ranges that are impassable on the ground and visible as raised terrain, including a ring of mountains that encloses the map. Mountains SHALL stand at the foot of the cave and the incline that lead to other layers. Generation SHALL carve passes so that every surface point of interest and both Town Halls remain reachable on foot, and SHALL keep the areas around Town Halls and points of interest clear. Flight SHALL cross surface mountains. Forests SHALL be dense, hundreds of trees per match, and trees SHALL visibly shrink as they are chopped, fall when depleted, and award a skill point when depleted.
+
+#### Scenario: Walk into a mountain
+- **GIVEN** a hero on the surface walks toward a mountain
+- **WHEN** the hero reaches its edge
+- **THEN** the hero cannot enter the mountain and must take a pass around it
+
+#### Scenario: Chop a tree
+- **GIVEN** a tree with several chops remaining
+- **WHEN** a hero chops it
+- **THEN** the tree shrinks, and after the last chop it falls and is removed
+
 ### Requirement: Connected world layers
 
 The world SHALL contain a natural surface, an underground network entered through caves without a loading screen, and an elevated layer reached through natural inclines. Pathways SHALL make the underground and elevated points of interest accessible. The Cursed may also reach the upper layer by flight.

@@ -19,14 +19,16 @@ The combat system SHALL support tuning health, damage, movement speed, weapon in
 
 - Regular maximum health: `150 + 15 × Health skill level`.
 - Regular damage per hit: `base damage × (1 + 0.05 × Combat skill level)`.
-- Starting movement speed: 4 units/s.
+- Starting movement speed: 6 units/s.
 
 | Weapon | Base damage | Interval | Range | Movement speed |
 |---|---:|---:|---:|---:|
-| Knife | 15 | 0.55 s | 0.8 units | 4.4 units/s |
-| Sword | 25 | 0.9 s | 1.3 units | 4 units/s |
-| Long axe | 40 | 1.5 s | 1.8 units | 3.6 units/s |
-| Bow | 22 | 1.05 s | 8 units | 3.8 units/s |
+| Knife | 15 | 0.55 s | 0.8 units | 6.6 units/s |
+| Sword | 25 | 0.9 s | 1.3 units | 6 units/s |
+| Long axe | 40 | 1.5 s | 1.8 units | 5.4 units/s |
+| Bow | 22 | 1.05 s | 8 units | 5.7 units/s |
+
+Swimming slows a hero to 3 units/s. The speeds were raised by half from the first proposal after playtesting, because crossing the world felt slow.
 
 The bow is a proposed interpretation of the original "arching" idea. Bosses and building damage require separate balance.
 
@@ -90,7 +92,7 @@ Flight must end at a valid walkable location; behavior if it expires above impas
 
 Players SHALL be able to tame horses for themselves or teammates, and higher Taming skill SHALL speed taming. Mounted players SHALL be able to fight and SHALL need to dismount to gather, interact with points of interest, or swim.
 
-Proposed starting rules: mounted speed is 6 units/s; a horse has 150 health and can be targeted independently from its rider. A defeated horse cannot be used again and its rider continues on foot. Weapon damage and intervals do not change while mounted. After moving continuously for 2 seconds, the next melee basic attack gains 15 base damage and ends the charge; another charge requires another 2 seconds of continuous movement. Bows do not receive this bonus. The mounted charge uses the regular Combat skill formula.
+Proposed starting rules: mounted speed is 9 units/s; a horse has 150 health and can be targeted independently from its rider. A defeated horse cannot be used again and its rider continues on foot. Weapon damage and intervals do not change while mounted. After moving continuously for 2 seconds, the next melee basic attack gains 15 base damage and ends the charge; another charge requires another 2 seconds of continuous movement. Bows do not receive this bonus. The mounted charge uses the regular Combat skill formula.
 
 #### Scenario: Horse defeated
 - **GIVEN** a mounted rider and a horse with no health remaining

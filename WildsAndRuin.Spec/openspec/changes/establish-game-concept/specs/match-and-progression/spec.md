@@ -6,13 +6,18 @@ Describe the proposed lobby, team match, skill progression, and Cursed faction r
 
 ### Requirement: Lobby and teams
 
-The game SHALL support internet sessions with Blue and Yellow teams, up to 6v6. A player SHALL be able to list joinable games, create a session, chat, and ready up. The creator SHALL be the host and control session settings and team assignments. Joined players MAY adjust basic personal session options. The host SHALL be able to configure the world seed and whether/how many players may become Cursed. A match SHALL start only when all players are ready. Account-free entry SHALL use a player ID and chosen in-game name.
+The game SHALL support internet sessions with Blue and Yellow teams, up to 6v6. A player SHALL be able to list joinable games, create a session, chat, and ready up. The creator SHALL be the host and control session settings, team assignments, and practice bots. Joined players MAY adjust basic personal session options. The host SHALL be able to configure the world seed. The Cursed limit is not a lobby setting: it is fixed by the server at two, capped to leave at least one defender per side, and never shown to players. A match SHALL start when every human player is ready; the roster MAY have one human, no opposing players, or contain only bots on one side. Account-free entry SHALL use a player ID and chosen in-game name.
 
 #### Scenario: Players ready up
 - **GIVEN** a lobby with players assigned to teams and required settings selected
 - **WHEN** all players are ready
 - **THEN** the host can start the match
 - **AND** the server creates the match world using the selected seed
+
+#### Scenario: Start alone
+- **GIVEN** a lobby containing only the host
+- **WHEN** the host is ready and starts the match
+- **THEN** the match begins without opponents so that mechanics can be tested
 
 ### Requirement: Hero and team objectives
 
@@ -30,9 +35,18 @@ Each player SHALL control one hero. Regular players SHALL be able to gather, bui
 - **THEN** players on the team without a Town Hall are not eliminated
 - **AND** that team cannot deposit resources
 
+### Requirement: Practice bots
+
+The host SHALL be able to add up to six server-controlled bots per team, in a 12-player maximum, and remove them again in the lobby. Bots are always ready. A bot SHALL gather and deliver resources, build storage, fight foes it can see, retreat to heal, raid the enemy Town Hall after the opening minutes or once storage is full, and hunt heroes during the final hunt. Bots SHALL obey the same rules as human players and SHALL NOT become Cursed. A match SHALL continue while at least one human remains.
+
+#### Scenario: Practice against bots
+- **GIVEN** the host adds bots to either team
+- **WHEN** the host readies and starts
+- **THEN** the bots play their team's role with the same skills, weapons, and movement rules as a human
+
 ### Requirement: Match lifecycle
 
-A match SHALL progress from lobby readiness to world creation, play, and exactly one terminal result. At match start, each player SHALL receive a fresh match build and distribute the proposed 20 starting skill points, subject to skill level limits. During play, players MAY gather and carry resources, deposit them at their Town Hall, build, acquire point-of-interest rewards, fight, die, and respawn. The server SHALL own the authoritative match state and determine the outcome from match events.
+A match SHALL progress from lobby readiness to world creation, play, and exactly one terminal result. At match start, each player SHALL receive a fresh match build with every skill at 0 and 20 skill points. Players MAY pre-allocate in the lobby, and any points left unspent SHALL carry into the match to be spent at any time. During play, players MAY gather and carry resources, deposit them at their Town Hall, build, acquire point-of-interest rewards, fight, die, and respawn. The server SHALL own the authoritative match state and determine the outcome from match events.
 
 The 20-point starting allocation is provisional. The minimum lobby size and team-balance rules, starting locations, respawn delay/location, and whether a replacement player may become Cursed after all active Cursed players are eliminated remain undecided. The match targets 20–40 minutes, but this is not a hard time limit; timeout behavior is undecided.
 
@@ -72,7 +86,7 @@ Players SHALL distribute starting skill points and earn additional points by com
 
 Health affects maximum health; Foraging affects visible forageables; Woodcutting affects lumber-gathering speed; Mining affects accessible ore; Combat affects damage; Scouting affects normal visibility; and Taming affects taming speed. Playstyles SHOULD involve trade-offs between personal power and contributing to the team base.
 
-An initial allocation of 20 points is proposed, not final. Diminishing rewards or an overall point cap are potential anti-farming measures; their rules are undecided.
+An initial allocation of 20 points is proposed, not final. Every skill starts at 0 so that the player chooses the entire build. Diminishing rewards or an overall point cap are potential anti-farming measures; their rules are undecided.
 
 #### Scenario: Allocate earned points
 - **GIVEN** a player earns a skill point through a task
@@ -86,7 +100,9 @@ An initial allocation of 20 points is proposed, not final. Diminishing rewards o
 
 ### Requirement: Voluntary Cursed conversion
 
-When enabled, a player SHALL be able to voluntarily become Cursed at the underground chamber at any time before the match ends, subject to host-configured and lobby-size limits. Conversion SHALL be irreversible for that match. The game SHALL warn the player before conversion and SHALL prevent limits that leave a regular team without defenders. A 6v6 match is proposed to allow two Cursed by default; the Cursed are not intended for 1v1. Whether eliminated Cursed players can later be replaced by newly converted players remains undecided.
+A player SHALL be able to voluntarily become Cursed at the underground chamber at any time before the match ends, subject to the server-fixed limit and lobby size. Conversion SHALL be irreversible for that match. The game SHALL warn the player before conversion and SHALL prevent limits that leave a regular team without defenders. A 6v6 match allows two Cursed; the Cursed are not intended for 1v1. Whether eliminated Cursed players can later be replaced by newly converted players remains undecided.
+
+The Cursed are a secret mechanic. Outside tutorial chapter 3 the game SHALL NOT use the word "Cursed" in the lobby, HUD, scoreboard, atlas, book dialog, feed, or results; it SHALL NOT mark the chamber's book on the atlas or minimap; and it SHALL NOT disclose the limit. Matches refer to such players neutrally as betrayers, announce "has betrayed their team!" when a conversion happens, and name the final-hunt result "Betrayers win". The tutorial chapter introduces the mechanic by name.
 
 #### Scenario: Accept the curse
 - **GIVEN** a Cursed slot is available and the player can convert
@@ -96,7 +112,7 @@ When enabled, a player SHALL be able to voluntarily become Cursed at the undergr
 
 #### Scenario: Reject or unavailable conversion
 - **GIVEN** a player reaches the Cursed chamber
-- **WHEN** the player rejects the warning or the Cursed limit has been reached
+- **WHEN** the player rejects the warning or the server-fixed limit has been reached
 - **THEN** the player remains on their regular team
 
 ### Requirement: Cursed information and elimination

@@ -1,0 +1,7 @@
+**/bin/
+**/obj/
+**/node_modules/
+WildsAndRuin.API/wwwroot/
+**/test-results/
+**/playwright-report/
+.vs/

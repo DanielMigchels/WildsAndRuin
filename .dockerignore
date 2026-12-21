@@ -1,0 +1,13 @@
+**
+!WildsAndRuin.API/
+!WildsAndRuin.API/*.cs
+!WildsAndRuin.API/*.csproj
+!WildsAndRuin.UI/
+!WildsAndRuin.UI/*.js
+!WildsAndRuin.UI/*.css
+!WildsAndRuin.UI/*.html
+!WildsAndRuin.UI/*.json
+WildsAndRuin.UI/node_modules/
+WildsAndRuin.API/bin/
+WildsAndRuin.API/obj/
+WildsAndRuin.API/wwwroot/

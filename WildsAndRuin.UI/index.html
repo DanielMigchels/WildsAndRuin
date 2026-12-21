@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#12231f">
+  <title>Wilds &amp; Ruin</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23152b26' d='M0 0h32v32H0z'/%3E%3Cpath fill='%23edc77c' d='M16 2 4 25h10v5h4v-5h10z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="game.css">
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <canvas id="world" aria-label="Game world"></canvas>
+  <canvas id="labels"></canvas>
+  <main id="front">
+    <header><div class="brand">
+      <svg width="46" height="50" viewBox="0 0 46 50" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M2 6 23 2 44 6 41 31 23 47 5 31Z M23 8 14 22H19L11 32H35L27 22H32Z M23 32V40"/>
+      </svg> WILDS &amp; RUIN</div>
+      <div class="row"><span id="connection">Connecting...</span><button data-action="settings">Settings</button></div>
+    </header>
+    <section id="menu">
+      <div class="eyebrow">The battle for the wildlands</div>
+      <h1>Wilds<br><i>&amp;</i> Ruin</h1>
+      <div class="rule"></div>
+      <label for="name">Your name</label>
+      <input id="name" maxlength="20" autocomplete="nickname" placeholder="Choose a name">
+      <nav>
+        <button data-action="tutorial">Tutorial <span>›</span></button>
+        <button class="primary" data-action="browse">Start playing <span>→</span></button>
+      </nav>
+      <div id="stats"></div>
+    </section>
+    <section id="panel" class="panel" hidden></section>
+    <footer><span>Online multiplayer</span><span>Blue &nbsp; ◆ &nbsp; Yellow</span></footer>
+  </main>
+  <section id="hud" hidden>
+    <div id="top" class="glass"></div>
+    <div id="guide" class="glass"></div>
+    <div id="mapbox" class="glass"><canvas width="384" height="384" id="map"></canvas><div id="place"></div></div>
+    <div id="log"></div>
+    <div id="prompt"></div>
+    <div id="belt" class="glass"></div>
+    <div id="tools" class="glass">
+      <button data-action="skills">Skills</button><button data-action="gear">Gear</button>
+      <button data-action="build">Build</button><button data-action="chart">Map</button>
+      <button data-action="settings">Menu</button>
+    </div>
+    <div id="board" class="panel" hidden></div>
+    <div id="result" class="panel" hidden></div>
+  </section>
+  <dialog id="dialog"></dialog>
+  <div role="alert" id="toast" hidden></div>
+  <noscript>This game needs JavaScript and WebGL 2.</noscript>
+</body>
+</html>

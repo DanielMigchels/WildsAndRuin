@@ -1,0 +1,182 @@
+using System.Numerics;
+
+namespace WildsAndRuin;
+
+public sealed partial class Match
+{
+    record Arm(int Damage, int Interval, float Reach, float Speed);
+    static readonly Dictionary<string, Arm> Arms = new()
+    {
+        ["Knife"] = new(15, 11, .8f, 6.6f), ["Stalker's knife"] = new(18, 13, .8f, 6.6f),
+        ["Sword"] = new(25, 18, 1.3f, 6), ["Forged sword"] = new(30, 22, 1.3f, 6),
+        ["Long axe"] = new(40, 30, 1.8f, 5.4f), ["Ruin axe"] = new(48, 36, 1.8f, 5.4f),
+        ["Bow"] = new(22, 21, 8, 5.7f), ["Grove bow"] = new(26, 26, 8, 5.7f),
+        ["Ember bolt"] = new(30, 18, 8, 6)
+    };
+    sealed class Shot(Hero owner, float damage, bool fireball)
+    {
+        public Hero Owner = owner;
+        public Vector2 Pos = owner.Pos, Aim = owner.Aim;
+        public int Layer = owner.Layer, Life = 16;
+        public float Damage = damage;
+        public bool Fireball = fireball;
+    }
+    record Zone(Hero Owner, Vector2 Pos, int Layer, int Start, bool Fire);
+    readonly List<Shot> shots = [];
+    readonly List<Zone> zones = [];
+
+    IEnumerable<object> Effects(Hero p)
+    {
+        foreach (var s in shots.Where(s => s.Layer == p.Layer && Vector2.Distance(p.Pos, s.Pos) < 16))
+            yield return new { x = s.Pos.X, y = s.Pos.Y, kind = s.Fireball ? "Fireball" : s.Owner.Cursed ? "Bolt" : "Arrow" };
+        foreach (var z in zones.Where(z => z.Layer == p.Layer && Vector2.Distance(p.Pos, z.Pos) < 16))
+            yield return new { x = z.Pos.X, y = z.Pos.Y, kind = z.Fire ? "Inferno" : "Sanctuary" };
+    }
+
+    IEnumerable<Entity> Targets(Hero p, Vector2 pos, int layer, float radius) =>
+        World.Things.Concat(Players).Where(e => e.Layer == layer && e.Team != p.Team && e.Alive &&
+            Vector2.Distance(pos, e.Pos) <= radius + e.Radius);
+
+    void Basic(Hero p)
+    {
+        var arm = Arms[p.Weapon];
+        p.Cool[0] = Time + arm.Interval;
+        p.Swing = Time;
+        if (arm.Reach == 8) shots.Add(new(p, p.Damage(arm.Damage), false));
+        else
+        {
+            bool charged = p.Charge >= 40;
+            if (Melee(p, arm.Reach, arm.Damage + (charged ? 15 : 0), false) && charged) p.Charge = 0;
+        }
+    }
+
+    bool Melee(Hero p, float range, float damage, bool sweep)
+    {
+        var foes = Targets(p, p.Pos, p.Layer, range)
+            .Where(e => sweep || Vector2.Dot(e.Pos - p.Pos, p.Aim) >= e.Distance(p) * .45f)
+            .OrderBy(e => e.Distance(p) - e.Radius).Take(sweep ? int.MaxValue : 1).ToArray();
+        foreach (var foe in foes) Hit(foe, p.Damage(damage), p);
+        return foes.Length > 0;
+    }
+
+    void Cast(Hero p, int slot, float range)
+    {
+        if (p.Cool[slot] > Time || slot > p.Moves.Count || Wet(p)) return;
+        int seconds;
+        switch (p.Moves[slot - 1])
+        {
+            case "Heavy strike": seconds = 8; Melee(p, 1.5f, 45, false); break;
+            case "Sweeping blow": seconds = 10; Melee(p, 2, 30, true); break;
+            case "Dash":
+                seconds = 8;
+                for (int i = 0; i < 16; i++) Walk(p, p.Aim * .25f);
+                break;
+            case "Second wind": seconds = 18; p.Heal(45); break;
+            case "Sanctuary": seconds = 24; zones.Add(new(p, p.Pos, p.Layer, Time, false)); break;
+            case "Fireball": seconds = 7; shots.Add(new(p, p.Damage(55), true)); break;
+            case "Inferno":
+                seconds = 16;
+                zones.Add(new(p, p.Pos + p.Aim * range, p.Layer, Time, true));
+                break;
+            case "Ashen ward": seconds = 18; p.Shield = 100; p.Ward = Time + 5 * Hz; break;
+            case "Flight":
+                seconds = 20;
+                p.Fly = Time + 4 * Hz;
+                p.Landing = p.Pos;
+                if (p.Layer == 0 && World.Tile(p.Pos, 1) != '#') p.Layer = 1;
+                break;
+            default: return;
+        }
+        p.Swing = Time;
+        p.Cool[slot] = Time + seconds * Hz;
+    }
+
+    void CombatTick()
+    {
+        foreach (var s in shots.ToArray())
+        {
+            s.Pos += s.Aim * .5f;
+            var target = Targets(s.Owner, s.Pos, s.Layer, .1f).FirstOrDefault();
+            if (--s.Life > 0 && target == null && World.Tile(s.Pos, s.Layer) != '#') continue;
+            shots.Remove(s);
+            if (s.Fireball)
+                foreach (var foe in Targets(s.Owner, s.Pos, s.Layer, 2).ToArray()) Hit(foe, s.Damage, s.Owner);
+            else if (target != null) Hit(target, s.Damage, s.Owner);
+        }
+        foreach (var z in zones.ToArray())
+        {
+            int age = Time - z.Start;
+            if (age % Hz != 0) continue;
+            if (z.Fire)
+            {
+                foreach (var foe in Targets(z.Owner, z.Pos, z.Layer, 3).ToArray()) Hit(foe, z.Owner.Damage(10), z.Owner);
+                if (age == 3 * Hz) World.Things.RemoveAll(e => e.Kind == "Tree" && e.Layer == z.Layer && Vector2.Distance(e.Pos, z.Pos) <= 3);
+            }
+            else
+                foreach (var ally in Players.Where(h => h.Team == z.Owner.Team && h.Alive && z.Layer == h.Layer && Vector2.Distance(h.Pos, z.Pos) <= 2))
+                    ally.Heal(8);
+            if (age >= (z.Fire ? 5 : 4) * Hz) zones.Remove(z);
+        }
+        foreach (var e in World.Things.Where(t => (t.Kind is "Den" or "Demon" or "Turret") && t.Next <= Time).ToArray())
+        {
+            var closest = Players.Where(h => h.Alive && h.Team != e.Team && h.Distance(e) <= (e.Kind == "Turret" ? 7 : 9))
+                .MinBy(h => h.Distance(e));
+            if (closest == null) continue;
+            Hit(closest, e.Kind switch { "Demon" => 32, "Turret" => 14, _ => 21 }, null);
+            e.Next = Time + Hz;
+        }
+    }
+
+    void Hit(Entity e, float damage, Hero? attacker)
+    {
+        if (!e.Alive || Phase == "end") return;
+        if (e is Hero h && h.Shield > 0)
+        {
+            var absorbed = Math.Min(h.Shield, damage);
+            h.Shield -= absorbed;
+            damage -= absorbed;
+        }
+        e.Hp = Math.Max(0, e.Hp - damage);
+        if (e.Alive) return;
+        if (e is Hero victim) { Die(victim, attacker); return; }
+        if (e.Kind == "Hall")
+        {
+            ClampStorage(e.Team);
+            Say($"{(e.Team == 0 ? "Blue" : "Yellow")} Hall fell!");
+            Resolve();
+            return;
+        }
+        World.Things.Remove(e);
+        e.Count = 0;
+        if (e.Kind == "Store") ClampStorage(e.Team);
+        if (e.Kind == "Horse" && Players.Find(p => p.Mount == e) is { } rider) Dismount(rider);
+        if (attacker == null || attacker.Cursed || attacker.Ghost) return;
+        if (e.Kind == "Den")
+        {
+            Reward(attacker, "Dash", "Stalker's knife");
+            foreach (var ally in Players.Where(h => h.Team == attacker.Team && h.Alive)) ally.Heal(55);
+        }
+        if (e.Kind == "Demon") Reward(attacker, "Sweeping blow", "Ruin axe");
+        if (e.Kind is "Demon" or "Den" or "Dummy") attacker.Points += 3;
+    }
+
+    void Die(Hero victim, Hero? killer)
+    {
+        victim.Hp = 0;
+        victim.Deaths++;
+        victim.Watching = false;
+        victim.Reveal = victim.Sight = 0;
+        Dismount(victim);
+        Drop(victim);
+        if (killer != null) { killer.Kills++; killer.Points += 2; }
+        Say($"{victim.Name} fell{(killer == null ? "" : $" to {killer.Name}")}.");
+        if (victim.Cursed)
+        {
+            victim.Ghost = true;
+            shots.RemoveAll(s => s.Owner == victim);
+            zones.RemoveAll(z => z.Owner == victim);
+            Resolve();
+        }
+        else victim.Respawn = Time + 8 * Hz;
+    }
+}
