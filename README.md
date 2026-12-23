@@ -2,6 +2,20 @@
 
 An overhead 3D browser game for two teams of up to six friends. Gather, build, protect your Town Hall and raid the other team.
 
+## Screenshots
+
+**Main menu**
+
+![Wilds & Ruin main menu](docs/screenshots/main-menu.png)
+
+**Tutorial gameplay**
+
+![Gathering and defending the Town Hall in the tutorial](docs/screenshots/tutorial-gameplay.png)
+
+**World atlas**
+
+![The world atlas showing discovered landmarks and terrain](docs/screenshots/world-map.png)
+
 ## Play locally
 
 Install the .NET 10 SDK and Node.js 24 or newer with npm. Run this from the repository root:
